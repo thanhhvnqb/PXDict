@@ -36,6 +36,7 @@ Paths below assume the install folder `/opt/pxdict`:
 - [Backups](#backups) · [Restoring a backup](#restoring-a-backup)
 - [Health and logs](#health-and-logs) · [Metrics](#metrics)
 - [Load testing](#load-testing)
+- [Development deployment](#development-deployment)
 - [Verify in production](#verify-in-production)
 
 ## First install
@@ -418,6 +419,90 @@ about 100 MiB of RAM. Saturated, on one CPU shared with wuDict and the load gene
 60 % of wuDict's throughput. CPU profiles put most of the gateway's cost in SQLite work per look-up
 (the session check through Better Auth, the user's dictionary view, and writing search history);
 compiled statements are cached per connection (`cacheStatements` in `gateway/src/db/client.ts`).
+
+## Development deployment
+
+The `pxdict-dev` Compose project uses its own data directory and Docker network. The app publishes
+no host port. Use a dedicated Cloudflare tunnel for `pxdict.dev.pservix.com` and a dev-only admin.
+Passkeys registered on dev work only on the dev hostname.
+
+1. Build a dev image on the Docker host from a checkout of `main`.
+
+   ```bash
+   sha="$(git rev-parse --short HEAD)"
+   docker build --build-arg WUDICT_VERSION="$(cat WUDICT_VERSION)" \
+     --build-arg PXDICT_VERSION="dev-$sha" -t "pxdict:dev-$sha" .
+   ```
+
+   Keep the dev tag. On a host where the production update timer pulls `:latest`, never set the dev
+   image to that tag.
+
+2. Set up the dev files from the same checkout. Run the copy commands for the first install.
+
+   ```bash
+   sudo mkdir -p /opt/pxdict-dev/data /etc/pxdict-dev
+   sudo chown 1000:1000 /opt/pxdict-dev/data
+   sudo cp deploy/dev/compose.yaml /opt/pxdict-dev/compose.yaml
+   sudo cp deploy/dev/.env.example /opt/pxdict-dev/.env
+   sudo chmod 600 /opt/pxdict-dev/.env
+   sudo install -m 0755 scripts/dev-deploy-check.sh /opt/pxdict-dev/dev-deploy-check.sh
+   printf 'Set PXDICT_IMAGE=pxdict:dev-%s\n' "$sha"
+   sudoedit /opt/pxdict-dev/.env
+   ```
+
+   Set the displayed `PXDICT_IMAGE` and dev-only `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Leave
+   `BETTER_AUTH_SECRET` blank to generate a secret in the dev data directory. The app defaults to a
+   768 MiB RAM cap and cloudflared adds up to 128 MiB. Adjust `PXDICT_MEM_LIMIT` in the dev `.env`
+   if the host needs a lower cap. See [Memory](#memory).
+
+3. In Cloudflare Zero Trust, create a Cloudflared tunnel dedicated to dev. Add a public hostname for
+   `pxdict.dev.pservix.com` with service type `HTTP` and URL `app:8080`. Scope the **Bypass cache**
+   rule to this hostname and paths starting with `/api/`, `/res/`, `/r/`, `/app-api/`, `/files/`
+   or `/style/`, as in [Cloudflare tunnel](#cloudflare-tunnel). If the zone lacks an HTTPS redirect,
+   add an HTTP-to-HTTPS redirect for the dev hostname.
+
+4. Store the dedicated dev tunnel token outside Git and iterfex. Use a private terminal and copy
+   only the token from Cloudflare. The command reads it from stdin with terminal echo disabled.
+   Paste the token, press Enter, then press Ctrl-D on the empty line. Keep the token out of shell
+   history and `.env`. Never reuse the production tunnel token.
+
+   ```bash
+   sudo -v
+   (
+     trap 'stty echo' EXIT
+     stty -echo &&
+       sudo install -m 0440 -o root -g 65532 /dev/stdin /etc/pxdict-dev/cloudflare-tunnel-token
+   )
+   ```
+
+   The Compose secret preserves those host permissions. Group 65532 gives cloudflared read access.
+   To rotate the token, rotate it for the dedicated dev tunnel in Cloudflare, repeat the install
+   command with the new token, then recreate the dev connector.
+
+   ```bash
+   cd /opt/pxdict-dev
+   sudo docker compose -p pxdict-dev up -d --force-recreate cloudflared
+   sudo ./dev-deploy-check.sh
+   ```
+
+5. Start the dev stack and verify it. Compose starts cloudflared when the app's `/healthz` check
+   passes. The script checks container state, host ports, data isolation, tunnel registration, and
+   the public HTTPS routes. Sign in once at `https://pxdict.dev.pservix.com` with the dev admin.
+
+   ```bash
+   cd /opt/pxdict-dev
+   sudo docker compose -p pxdict-dev up -d
+   sudo ./dev-deploy-check.sh
+   ```
+
+6. To tear down the dev stack, run the following commands. The data directory remains on disk.
+   Removing it wipes dev users, dictionaries and settings. For permanent retirement, remove the
+   dev public hostname and tunnel in Cloudflare and remove the dev token file.
+
+   ```bash
+   cd /opt/pxdict-dev
+   sudo docker compose -p pxdict-dev down
+   ```
 
 ## Verify in production
 
