@@ -31,6 +31,6 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker-compose
-    # deploy/compose.yaml: the cloudflared tag (the PXDict image itself follows `latest` or a pin).
-    directory: /deploy
+    # Track the cloudflared pins in the production and development Compose files.
+    directories: [/deploy, /deploy/dev]
     schedule: { interval: weekly }
