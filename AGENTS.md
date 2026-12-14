@@ -242,6 +242,33 @@ them, say so and why.
 - Deletion always has a **dry-run preview** (paths + bytes) before confirmation. No unconfirmed bulk delete.
 - Never log passwords, tokens, cookies, OAuth codes/secrets, or `Authorization` header values.
 
+## 6a. Operations and deployment (mandatory)
+
+**No `sudo` in routine work.** Development, deployment (dev and production), updates, rollback
+and backups run as a normal user. Root appears only in a one-time machine-setup section of
+`docs/operations.md` (install Docker, create users, `loginctl enable-linger`, swap), each step
+with the reason it needs root. Any other `sudo` in docs, scripts or Compose files is a bug.
+
+**Development** (`deploy/dev/`): the stack lives in the developer's home (e.g. `~/pxdict-dev/`)
+and runs with `docker compose` directly (the developer is in the `docker` group). A container
+that reads a host file (e.g. `cloudflared` reading the dev tunnel token) runs as the host
+user's uid (`user:` in Compose) instead of changing the file's ownership.
+
+**Production**: a dedicated deploy user on the VPS, with **rootless Docker**, owns the stack
+(`~/pxdict/`) and its secrets; operations run as that user over `ssh`, periodic jobs are
+systemd user units. Secrets (Cloudflare tunnel token, `BETTER_AUTH_SECRET`, admin bootstrap
+password, OAuth/SMTP credentials) are files with mode 0600 in that user's home, passed to
+containers as Compose `secrets:` / `*_FILE`, never as environment variables or in `.env`
+(visible through `docker inspect`), images, git or logs. Each container gets only its own
+secrets. Dev and production never share a secret; the dev machine holds no production secret.
+
+**Container confinement (dev and production)** — a compromised service must stay inside its
+container: non-root `user:`; `cap_drop: [ALL]`; `security_opt: [no-new-privileges:true]`;
+`read_only: true` with tmpfs or volumes only where it writes; no `privileged`, no host network /
+PID / IPC, no Docker socket; only the mounts it needs (secrets and config read-only); no
+published port unless required; `mem_limit` and `pids_limit`; Docker's default seccomp and
+AppArmor profiles stay on.
+
 ## 7. Unverified wuDict behaviour
 
 The original design marks several points **[needs verification]**. Phase 0 answers them in
