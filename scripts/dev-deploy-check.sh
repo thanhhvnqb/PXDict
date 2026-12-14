@@ -1,12 +1,38 @@
 #!/usr/bin/env bash
-# Check the dev containers, private origin and public HTTPS without changing the deployment.
+# Check dev container confinement, health and isolation without changing the deployment.
 #
 #   scripts/dev-deploy-check.sh [project] [url]
+#   scripts/dev-deploy-check.sh --local [project]
 #   Defaults: pxdict-dev, https://pxdict.dev.pservix.com
 #
-# Requirements: docker, curl.
+# Requirements: docker, plus curl for the default mode (which checks the tunnel and public HTTPS).
 set -euo pipefail
 shopt -s inherit_errexit
+
+usage() {
+  printf '%s\n' 'Usage: dev-deploy-check.sh [project] [url]' \
+    '       dev-deploy-check.sh --local [project]'
+}
+
+local_mode=0
+if [[ "${1:-}" == --local ]]; then
+  local_mode=1
+  shift
+fi
+if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
+  usage
+  exit 0
+fi
+for arg in "$@"; do
+  if [[ "$arg" == -* ]]; then
+    usage >&2
+    exit 2
+  fi
+done
+if (($# > 2 - local_mode)); then
+  usage >&2
+  exit 2
+fi
 
 project="${1:-pxdict-dev}"
 url="${2:-https://pxdict.dev.pservix.com}"
@@ -18,6 +44,14 @@ pass() { printf '  ok   %s\n' "$*" >&2; }
 fail() {
   printf '  FAIL %s\n' "$*" >&2
   failures=$((failures + 1))
+}
+
+report_results() {
+  if ((failures)); then
+    log "$failures check(s) failed"
+    exit 1
+  fi
+  log 'All required checks passed'
 }
 
 if [[ ! "$url" =~ ^https://[^/?#@[:space:]]+$ ]]; then
@@ -49,9 +83,65 @@ data_mount() {
   docker inspect -f '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Source}}{{end}}{{end}}' "$1"
 }
 
+check_confined() {
+  local service="$1" id="$2" before="$failures" details
+  local user caps security readonly privileged network pid ipc memory pids
+  # Keep mount paths on separate lines, since either path may contain spaces.
+  if ! details="$(docker inspect -f '{{.Config.User}}
+{{json .HostConfig.CapDrop}}
+{{json .HostConfig.SecurityOpt}}
+{{.HostConfig.ReadonlyRootfs}}
+{{.HostConfig.Privileged}}
+{{.HostConfig.NetworkMode}}
+{{.HostConfig.PidMode}}
+{{.HostConfig.IpcMode}}
+{{.HostConfig.Memory}}
+{{if .HostConfig.PidsLimit}}{{.HostConfig.PidsLimit}}{{end}}
+{{range .Mounts}}{{println .Source}}{{println .Destination}}{{end}}' "$id")"; then
+    fail "$service: cannot inspect confinement"
+    return
+  fi
+
+  {
+    IFS= read -r user
+    IFS= read -r caps
+    IFS= read -r security
+    IFS= read -r readonly
+    IFS= read -r privileged
+    IFS= read -r network
+    IFS= read -r pid
+    IFS= read -r ipc
+    IFS= read -r memory
+    IFS= read -r pids || pids=''
+    if grep -E 'docker\.sock$' >/dev/null; then
+      fail "$service: has a Docker socket mount"
+    fi
+  } <<<"$details"
+
+  [[ -n "$user" && "${user%%:*}" != 0 && "${user%%:*}" != root ]] || fail "$service: runs as root"
+  [[ "$caps" == *'"ALL"'* ]] || fail "$service: does not drop ALL capabilities"
+  [[ "$security" == *'"no-new-privileges:true"'* || "$security" == *'"no-new-privileges"'* ]] ||
+    fail "$service: no-new-privileges is disabled"
+  [[ "$readonly" == true ]] || fail "$service: root filesystem is writable"
+  [[ "$privileged" != true ]] || fail "$service: runs privileged"
+  [[ "$network" != host ]] || fail "$service: uses the host network namespace"
+  [[ "$pid" != host ]] || fail "$service: uses the host PID namespace"
+  [[ "$ipc" != host ]] || fail "$service: uses the host IPC namespace"
+  [[ "$memory" != 0 ]] || fail "$service: has no memory limit"
+  [[ -n "$pids" && "$pids" != 0 && "$pids" != -1 ]] || fail "$service: has no PID limit"
+
+  if ((failures == before)); then
+    pass "$service is confined (non-root, read-only root, no capabilities, isolated namespaces, resource limits)"
+  fi
+}
+
 check_data() {
   local production dev_source prod_source id
-  if ! production="$(container_ids pxdict app)"; then
+  if [[ -z "$app" ]]; then
+    fail 'cannot check /data without the dev app container'
+  elif ! dev_source="$(data_mount "$app")" || [[ -z "$dev_source" ]]; then
+    fail 'cannot find the dev app /data mount source'
+  elif ! production="$(container_ids pxdict app)"; then
     fail 'cannot list production app containers to compare /data'
   elif [[ -z "$production" ]]; then
     if ! production="$(docker ps -a --filter 'label=com.docker.compose.project=pxdict' -q)"; then
@@ -61,10 +151,6 @@ check_data() {
     else
       pass 'production project absent; /data comparison skipped'
     fi
-  elif [[ -z "$app" ]]; then
-    fail 'cannot compare /data without the dev app container'
-  elif ! dev_source="$(data_mount "$app")" || [[ -z "$dev_source" ]]; then
-    fail 'cannot find the dev app /data mount source'
   else
     while IFS= read -r id; do
       if ! prod_source="$(data_mount "$id")" || [[ -z "$prod_source" ]]; then
@@ -75,6 +161,17 @@ check_data() {
         pass 'dev and production /data mount sources differ'
       fi
     done <<<"$production"
+  fi
+}
+
+check_health_body() {
+  local health_body="$1"
+  local status_pattern='"status"[[:space:]]*:[[:space:]]*"ok"'
+  local version_pattern='"version"[[:space:]]*:[[:space:]]*"([[:alnum:].+_-]+)"'
+  if [[ "$health_body" == \{*\} && "$health_body" =~ $status_pattern && "$health_body" =~ $version_pattern ]]; then
+    pass "/healthz returned ok (version ${BASH_REMATCH[1]})"
+  else
+    fail '/healthz did not report status ok and a version'
   fi
 }
 
@@ -100,8 +197,13 @@ elif ports="$(docker port "$app")" && [[ -z "$ports" ]]; then
 else
   fail 'app publishes host ports or port inspection failed'
 fi
+if [[ -n "$app" ]]; then
+  check_confined app "$app"
+fi
 
-if ! tunnel="$(find_container cloudflared)"; then
+if ((local_mode)); then
+  log 'skip cloudflared (--local)'
+elif ! tunnel="$(find_container cloudflared)"; then
   fail "$tunnel"
 else
   if state="$(docker inspect -f '{{.State.Status}}' "$tunnel")" && [[ "$state" == running ]]; then
@@ -109,6 +211,7 @@ else
   else
     fail "cloudflared state: ${state:-inspection failed}"
   fi
+  check_confined cloudflared "$tunnel"
 
   # Keep environment values inside the pipe, including when the script runs with shell tracing.
   if ! token_settings="$(
@@ -120,7 +223,7 @@ else
   elif grep -qx inline <<<"$token_settings"; then
     fail 'cloudflared has a token in its environment'
   elif grep -qx file <<<"$token_settings"; then
-    pass 'cloudflared is configured to read the token from the secret file'
+    pass 'cloudflared uses /run/secrets/cloudflare_tunnel_token with no inline token environment variable'
   else
     fail 'cloudflared is missing the expected token file setting'
   fi
@@ -134,6 +237,19 @@ else
 fi
 
 check_data
+
+if ((local_mode)); then
+  if [[ -z "$app" ]]; then
+    fail 'cannot check /healthz without the dev app container'
+  elif ! health_body="$(docker exec "$app" wget -q -O - http://127.0.0.1:8080/healthz)"; then
+    fail 'cannot read /healthz from inside the dev app container'
+  else
+    check_health_body "$health_body"
+  fi
+  log 'skip public routes (--local)'
+  report_results
+  exit 0
+fi
 
 work="$(mktemp -d)"
 body="$work/body"
@@ -159,14 +275,7 @@ expect_status() {
 
 log "Checking public routes at $url"
 if expect_status /healthz 200; then
-  health_body="$(<"$body")"
-  status_pattern='"status"[[:space:]]*:[[:space:]]*"ok"'
-  version_pattern='"version"[[:space:]]*:[[:space:]]*"([[:alnum:].+_-]+)"'
-  if [[ "$health_body" == \{*\} && "$health_body" =~ $status_pattern && "$health_body" =~ $version_pattern ]]; then
-    pass "/healthz returned ok (version ${BASH_REMATCH[1]})"
-  else
-    fail '/healthz did not report status ok and a version'
-  fi
+  check_health_body "$(<"$body")"
 fi
 
 if expect_status / 200; then
@@ -198,8 +307,4 @@ if expect_status /app-api/auth/methods 200; then
   fi
 fi
 
-if ((failures)); then
-  log "$failures check(s) failed"
-  exit 1
-fi
-log 'All required checks passed'
+report_results

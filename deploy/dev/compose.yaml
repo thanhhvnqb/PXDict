@@ -1,19 +1,27 @@
 # PXDict development deployment (docs/operations.md#development-deployment).
-# Copy this file and .env.example to /opt/pxdict-dev, then set the dev image in .env:
+# Set up ~/pxdict-dev using the runbook, including the dev image and your uid/gid in .env:
 #
-#   cd /opt/pxdict-dev && sudo docker compose up -d
+#   cd ~/pxdict-dev && docker compose up -d
 #
-# Use a tunnel dedicated to dev. Its token file must be outside Git and iterfex, owned by
-# root:65532 with mode 0440. The :? guards prevent falling back to production values.
+# Use a tunnel dedicated to dev. Keep its token outside Git and iterfex in a file you own
+# with mode 0600. The :? guards require explicit settings.
 name: pxdict-dev
 
 services:
   app:
     image: "${PXDICT_IMAGE:?set PXDICT_IMAGE to the dev image tag, e.g. pxdict:dev-<sha>}"
+    user: "${PXDICT_UID:?set PXDICT_UID to the output of id -u}:${PXDICT_GID:?set PXDICT_GID to the output of id -g}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    pids_limit: 256
     restart: unless-stopped
     env_file: .env
     environment:
       PXDICT_IMAGE: ""
+      PXDICT_UID: ""
+      PXDICT_GID: ""
       CLOUDFLARE_TUNNEL_TOKEN_FILE: ""
       COMPOSE_PROFILES: ""
       PXDICT_MEM_LIMIT: ""
@@ -31,6 +39,12 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0
+    user: "${PXDICT_UID:?set PXDICT_UID to the output of id -u}:${PXDICT_GID:?set PXDICT_GID to the output of id -g}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    pids_limit: 64
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:

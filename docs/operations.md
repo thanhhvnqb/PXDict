@@ -426,6 +426,16 @@ The `pxdict-dev` Compose project uses its own data directory and Docker network.
 no host port. Use a dedicated Cloudflare tunnel for `pxdict.dev.pservix.com` and a dev-only admin.
 Passkeys registered on dev work only on the dev hostname.
 
+**Prerequisites (one-time machine setup).** An administrator installs Docker Engine and the
+Compose plugin and adds your non-root account to the `docker` group. This is the only step that
+requires root because it installs system software and modifies system groups. See
+[Docker's Linux post-installation steps](https://docs.docker.com/engine/install/linux-postinstall/).
+
+If you are migrating an older dev deployment, stop it in its existing directory with
+`docker compose down` before copying its data with `cp -a`. Ask the administrator to transfer
+ownership of the copied data if it belongs to UID 1000 and your account uses a different UID.
+Store the dev tunnel token in the new location using step 4.
+
 1. Build a dev image on the Docker host from a checkout of `main`.
 
    ```bash
@@ -440,18 +450,17 @@ Passkeys registered on dev work only on the dev hostname.
 2. Set up the dev files from the same checkout. Run the copy commands for the first install.
 
    ```bash
-   sudo mkdir -p /opt/pxdict-dev/data /etc/pxdict-dev
-   sudo chown 1000:1000 /opt/pxdict-dev/data
-   sudo cp deploy/dev/compose.yaml /opt/pxdict-dev/compose.yaml
-   sudo cp deploy/dev/.env.example /opt/pxdict-dev/.env
-   sudo chmod 600 /opt/pxdict-dev/.env
-   sudo install -m 0755 scripts/dev-deploy-check.sh /opt/pxdict-dev/dev-deploy-check.sh
-   printf 'Set PXDICT_IMAGE=pxdict:dev-%s\n' "$sha"
-   sudoedit /opt/pxdict-dev/.env
+   mkdir -p ~/pxdict-dev/data && install -d -m 0700 ~/pxdict-dev/secrets
+   cp deploy/dev/compose.yaml ~/pxdict-dev/
+   install -m 0600 deploy/dev/.env.example ~/pxdict-dev/.env
+   install -m 0755 scripts/dev-deploy-check.sh ~/pxdict-dev/
+   "${EDITOR:-vi}" ~/pxdict-dev/.env
    ```
 
-   Set the displayed `PXDICT_IMAGE` and dev-only `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Leave
-   `BETTER_AUTH_SECRET` blank to generate a secret in the dev data directory. The app defaults to a
+   Set `PXDICT_IMAGE` to the tag built in step 1 and set the dev-only `ADMIN_EMAIL` and
+   `ADMIN_PASSWORD`. Set `PXDICT_UID` and `PXDICT_GID` to the numeric outputs of `id -u` and
+   `id -g` from your non-root account. Compose uses these values to access the files you own.
+   Leave `BETTER_AUTH_SECRET` blank to generate a secret in the dev data directory. The app defaults to a
    768 MiB RAM cap and cloudflared adds up to 128 MiB. Adjust `PXDICT_MEM_LIMIT` in the dev `.env`
    if the host needs a lower cap. See [Memory](#memory).
 
@@ -464,45 +473,68 @@ Passkeys registered on dev work only on the dev hostname.
 4. Store the dedicated dev tunnel token outside Git and iterfex. Use a private terminal and copy
    only the token from Cloudflare. The command reads it from stdin with terminal echo disabled.
    Paste the token, press Enter, then press Ctrl-D on the empty line. Keep the token out of shell
-   history and `.env`. Never reuse the production tunnel token.
+   history and `.env`. Dev and production never share a tunnel token. Keep all production
+   secrets off the dev machine.
 
    ```bash
-   sudo -v
-   (
-     trap 'stty echo' EXIT
-     stty -echo &&
-       sudo install -m 0440 -o root -g 65532 /dev/stdin /etc/pxdict-dev/cloudflare-tunnel-token
-   )
+   ( trap 'stty echo' EXIT; stty -echo && install -m 0600 /dev/stdin ~/pxdict-dev/secrets/cloudflare-tunnel-token )
    ```
 
-   The Compose secret preserves those host permissions. Group 65532 gives cloudflared read access.
+   The file is owned by you, and Compose mounts it read-only for cloudflared. Cloudflared runs
+   as your UID and reads the mounted file through `TUNNEL_TOKEN_FILE`.
    To rotate the token, rotate it for the dedicated dev tunnel in Cloudflare, repeat the install
    command with the new token, then recreate the dev connector.
 
    ```bash
-   cd /opt/pxdict-dev
-   sudo docker compose -p pxdict-dev up -d --force-recreate cloudflared
-   sudo ./dev-deploy-check.sh
+   cd ~/pxdict-dev
+   docker compose up -d --force-recreate cloudflared
+   ./dev-deploy-check.sh
    ```
 
 5. Start the dev stack and verify it. Compose starts cloudflared when the app's `/healthz` check
-   passes. The script checks container state, host ports, data isolation, tunnel registration, and
-   the public HTTPS routes. Sign in once at `https://pxdict.dev.pservix.com` with the dev admin.
+   passes. The script checks container state, confinement, host ports, data isolation, tunnel
+   registration, and the public HTTPS routes. Sign in once at `https://pxdict.dev.pservix.com` with
+   the dev admin.
 
    ```bash
-   cd /opt/pxdict-dev
-   sudo docker compose -p pxdict-dev up -d
-   sudo ./dev-deploy-check.sh
+   cd ~/pxdict-dev
+   docker compose up -d
+   ./dev-deploy-check.sh
    ```
 
 6. To tear down the dev stack, run the following commands. The data directory remains on disk.
-   Removing it wipes dev users, dictionaries and settings. For permanent retirement, remove the
-   dev public hostname and tunnel in Cloudflare and remove the dev token file.
+   To wipe dev users, dictionaries and settings, remove your data with `rm -rf ~/pxdict-dev/data`.
+   For permanent retirement, remove the dev public hostname and tunnel in Cloudflare and remove
+   the dev token file.
 
    ```bash
-   cd /opt/pxdict-dev
-   sudo docker compose -p pxdict-dev down
+   cd ~/pxdict-dev
+   docker compose down
    ```
+
+### Local trial without a tunnel
+
+After steps 1 and 2 on a fresh setup, create a placeholder in the token file path required by
+Compose. Start only the app and wait for it to become healthy before running the check.
+
+```bash
+cd ~/pxdict-dev
+printf 'placeholder\n' | install -m 0600 /dev/stdin ~/pxdict-dev/secrets/cloudflare-tunnel-token
+docker compose up -d app
+# Wait until docker compose ps app reports healthy.
+./dev-deploy-check.sh --local
+docker compose down
+```
+
+The check reads Docker state and requests `/healthz` from inside the app container. The trial
+requires no tunnel credentials and touches neither production nor Cloudflare. Complete steps 3 and
+4 to replace the placeholder before starting the full stack in step 5.
+
+Keep both services confined. Each uses your non-root UID and GID, drops all Linux capabilities,
+and prevents privilege gains with `no-new-privileges`. The read-only root filesystem allows
+temporary writes only in bounded `/tmp` mounts and persistent writes only in the app's `/data`
+mount. The services use private namespaces and Docker's default security profiles, publish no host
+ports, and have no Docker socket mount. Memory and PID limits bound their resource usage.
 
 ## Verify in production
 
