@@ -120,6 +120,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   production checklist from the original design, translated into `docs/operations.md`.
 
 ### Changed
+- The dev deployment runs from the developer's home with plain Docker Compose and confined,
+  non-root containers. The deploy check can verify the app locally without a tunnel token.
 - Reference wuDict version is v3.7.11. wuDict v3.7.12 is a stable release (2026-12-07), and the contract tests and the image smoke test (`scripts/smoke-test.sh`) accept its different `/api/suggest` word order.
 - The first Go gateway skeleton was replaced by TypeScript; Cloudflare Access is no longer part of the
   design (PXDict accounts are the only login layer).
