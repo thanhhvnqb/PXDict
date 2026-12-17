@@ -423,8 +423,19 @@ compiled statements are cached per connection (`cacheStatements` in `gateway/src
 ## Development deployment
 
 The `pxdict-dev` Compose project uses its own data directory and Docker network. The app publishes
-no host port. Use a dedicated Cloudflare tunnel for `pxdict.dev.pservix.com` and a dev-only admin.
+no host port. Use a dedicated Cloudflare tunnel for `pxdict-dev.pservix.com` and a dev-only admin.
 Passkeys registered on dev work only on the dev hostname.
+
+Cloudflare's free Universal SSL certificate covers `pservix.com` and `*.pservix.com`, one subdomain
+level only. Use a hyphenated hostname such as `pxdict-dev.pservix.com`. Deeper names such as
+`name.dev.pservix.com` fail HTTPS with this certificate.
+
+`PUBLIC_URL` must exactly match the origin opened in the browser. If the origins differ, the gateway
+rejects every sign-in with `403 origin_mismatch`. The login screen shows a generic error, and the
+gateway does not log the rejection at the default log level. Check the response in the browser's
+Network panel. To fix an existing dev deployment, set `PUBLIC_URL=https://pxdict-dev.pservix.com` in
+`~/pxdict-dev/.env`. Run `docker compose up -d` from `~/pxdict-dev` to recreate the app, then copy the
+updated `scripts/dev-deploy-check.sh` there.
 
 **Prerequisites (one-time machine setup).** An administrator installs Docker Engine and the
 Compose plugin and adds your non-root account to the `docker` group. This is the only step that
@@ -465,7 +476,7 @@ Store the dev tunnel token in the new location using step 4.
    if the host needs a lower cap. See [Memory](#memory).
 
 3. In Cloudflare Zero Trust, create a Cloudflared tunnel dedicated to dev. Add a public hostname for
-   `pxdict.dev.pservix.com` with service type `HTTP` and URL `app:8080`. Scope the **Bypass cache**
+   `pxdict-dev.pservix.com` with service type `HTTP` and URL `app:8080`. Scope the **Bypass cache**
    rule to this hostname and paths starting with `/api/`, `/res/`, `/r/`, `/app-api/`, `/files/`
    or `/style/`, as in [Cloudflare tunnel](#cloudflare-tunnel). If the zone lacks an HTTPS redirect,
    add an HTTP-to-HTTPS redirect for the dev hostname.
@@ -493,7 +504,7 @@ Store the dev tunnel token in the new location using step 4.
 
 5. Start the dev stack and verify it. Compose starts cloudflared when the app's `/healthz` check
    passes. The script checks container state, confinement, host ports, data isolation, tunnel
-   registration, and the public HTTPS routes. Sign in once at `https://pxdict.dev.pservix.com` with
+   registration, and the public HTTPS routes. Sign in once at `https://pxdict-dev.pservix.com` with
    the dev admin.
 
    ```bash

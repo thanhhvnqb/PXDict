@@ -144,3 +144,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `preact` 11.2.0 → 11.3.0, `jsdom` 31.0.1 → 31.2.0, and `vite` 8.3.8 → 8.4.2.
 - Overrode `cross-spawn` from 7.0.6 to 7.1.2 for `eslint` and `foreground-child` to address
   GHSA-w3gc-668g-rf8f, GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh, which were fixed in 7.1.1.
+
+### Fixed
+- The dev deployment now uses `pxdict-dev.pservix.com`, replacing `pxdict.dev.pservix.com`, because
+  Cloudflare's free certificate covers only one subdomain level. Opening the new hostname while
+  keeping the old `PUBLIC_URL` caused the gateway to reject every sign-in with `403 origin_mismatch`.
+  The [operations runbook](docs/operations.md#development-deployment) documents the hostname and
+  origin requirements.
