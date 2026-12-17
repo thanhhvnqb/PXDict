@@ -3,6 +3,7 @@
 | Document | Purpose |
 |---|---|
 | [PLAN.md](PLAN.md) | Phased implementation plan and checklists |
+| [contributor-reference.md](contributor-reference.md) | Full contributor guidance, architecture diagram and annotated repository tree |
 | [adr/](adr/) | Architecture decision records |
 | [design/wudict-pwa.md](design/wudict-pwa.md) | Original single-user design (archived, Vietnamese) |
 | [wudict-notes.md](wudict-notes.md) | Verified wuDict behaviour (Phase 0) |
