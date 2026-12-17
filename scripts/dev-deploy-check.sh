@@ -3,7 +3,7 @@
 #
 #   scripts/dev-deploy-check.sh [project] [url]
 #   scripts/dev-deploy-check.sh --local [project]
-#   Defaults: pxdict-dev, https://pxdict.dev.pservix.com
+#   Defaults: pxdict-dev, https://pxdict-dev.pservix.com
 #
 # Requirements: docker, plus curl for the default mode (which checks the tunnel and public HTTPS).
 set -euo pipefail
@@ -35,7 +35,7 @@ if (($# > 2 - local_mode)); then
 fi
 
 project="${1:-pxdict-dev}"
-url="${2:-https://pxdict.dev.pservix.com}"
+url="${2:-https://pxdict-dev.pservix.com}"
 url="${url%/}"
 failures=0
 
@@ -55,7 +55,7 @@ report_results() {
 }
 
 if [[ ! "$url" =~ ^https://[^/?#@[:space:]]+$ ]]; then
-  fail 'URL must be an HTTPS origin, such as https://pxdict.dev.pservix.com'
+  fail 'URL must be an HTTPS origin, such as https://pxdict-dev.pservix.com'
   exit 1
 fi
 
