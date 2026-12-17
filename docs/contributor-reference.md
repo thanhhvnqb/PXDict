@@ -1,7 +1,7 @@
 # Contributor reference
 
-This reference gives human contributors and AI agents the full scope, rationale and examples
-for [AGENTS.md](../AGENTS.md), with matching section numbers. See the
+This reference gives human contributors and AI agents (Claude Code, Codex, Cursor, …) the full
+scope, rationale and examples for [AGENTS.md](../AGENTS.md), with matching section numbers. See the
 [phased plan](PLAN.md) for the roadmap and the [original
 single-user design](design/wudict-pwa.md) for the archived design.
 
@@ -295,4 +295,4 @@ another worktree.)
 
 - Follow the phase order in `docs/PLAN.md`. Keep each PR within one phase.
 - When an item is done, tick `[x]` in `docs/PLAN.md` in the same PR.
-- Any deviation from this file or the plan → write a short ADR in `docs/adr/` and update this file.
+- Any deviation from `AGENTS.md` or the plan → write a short ADR in `docs/adr/` and update `AGENTS.md`.
