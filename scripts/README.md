@@ -23,7 +23,8 @@ Both launchers use an executable `WUDICT_BIN` first, then
 On a cache miss, release mode needs curl and network access to the official CGO release
 for glibc Linux or macOS (amd64 or arm64). Set `WUDICT_BUILD=source` to clone the tag and build
 with git and the Go version required by wuDict. `WUDICT_REPO` defaults to `wuweidict/wudict`.
-The browser-test launcher requires the util-linux-compatible `flock` command.
+Every browser-test launch requires util-linux-compatible `flock` for checkout ownership
+and `curl` to poll wuDict for readiness, including offline runs.
 An offline launch requires the override or the cached executable.
 
 1. Start with a clean, committed candidate. Record whether `.cache/dev-data` exists and
@@ -56,8 +57,9 @@ To check rate limits on the same running stack, run
 Each attempt should reach the password error. Compare the desktop reports and screenshots
 before and after the mobile runs.
 
-Run `bash scripts/tests/app-test-contention.sh` to check concurrent startup and lock
-release without a running stack.
+Two launcher checks run offline without a running stack. Run `bash scripts/tests/wudict-bin.sh`
+for resolver output, cache collisions and download failures. Run `bash scripts/tests/app-test-contention.sh`
+for concurrent startup and lock release.
 
 For launcher acceptance, repeat with a listener on 6888 and inherited `DATA_DIR`,
 `ADMIN_PASSWORD_FILE`, `SMTP_URL_FILE` and OAuth secret-file settings pointing at
@@ -67,7 +69,9 @@ its private directory, while the gateway port is still free. Verify it exits non
 with “another app:test launcher owns this checkout” before printing a directory or
 starting a build. Repeat once the first launcher is ready and confirm it still serves
 the article. After stopping it, verify a new launch can build and serve normally.
-For the late-bind case, occupy 4173 after the build starts and verify the same failure.
+For the late-bind case, occupy 4173 after the build starts. Verify the launcher starts
+wuDict, exits nonzero with a diagnostic naming 4173, stops its wuDict process and removes
+its private directory. Confirm the listener you started still serves requests.
 Inspect the process tree with `ps -eo pid,ppid,pgid,comm`.
 On separate launches send `kill -TERM <npm-pid>` or `kill -INT <npm-pid>` during build,
 after wuDict starts, and after readiness. Verify the recorded child PIDs and private

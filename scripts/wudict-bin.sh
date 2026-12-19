@@ -22,6 +22,8 @@ wudict_bin() (
     return
   fi
 
+  [[ ! -d "$bin" ]] || fail "cache destination $bin is a directory"
+
   case "$(uname -s)" in
     Linux) os=linux ;;
     Darwin) os=darwin ;;
@@ -46,7 +48,6 @@ wudict_bin() (
       curl -fL --proto '=https' --retry 3 -o "$staging/wudict" "$url" \
         || fail "download failed; try WUDICT_BUILD=source or set WUDICT_BIN"
       chmod +x "$staging/wudict" || exit 1
-      mv "$staging/wudict" "$bin" || exit 1
       ;;
     source)
       # Same build as the image (docs/adr/0002-build-wudict-from-source.md).
@@ -57,9 +58,10 @@ wudict_bin() (
       (cd "$src" && CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags purego \
         -ldflags "-s -w -X github.com/wuweidict/wudict/internal/cli.Version=$version" \
         -o "$staging/wudict" .) || exit 1
-      mv "$staging/wudict" "$bin" || exit 1
       ;;
     *) fail "WUDICT_BUILD must be release or source" ;;
   esac
+  # Name the parent so mv cannot descend into a directory named wudict.
+  mv -f "$staging/wudict" "$dir/" || exit 1
   printf '%s\n' "$bin"
 )
