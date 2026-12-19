@@ -37,6 +37,11 @@ probe() {
   node -e 'const s = require("node:net").createServer();
     s.listen(Number(process.argv[1]), "127.0.0.1", () => {console.log(s.address().port); s.close()})' "$1"
 }
+# Both dist trees belong to this checkout. Hold its directory lock until EXIT
+# cleanup has stopped the services reading them, even before 4173 is bound.
+exec 9<.
+command -v flock >/dev/null || { echo "app:test requires flock" >&2; exit 1; }
+flock -n 9 || { echo "Cannot start on 4173: another app:test launcher owns this checkout" >&2; exit 1; }
 probe 4173 >/dev/null || { echo "Cannot bind 127.0.0.1:4173" >&2; exit 1; }
 umask 077
 data="$(mktemp -d /tmp/pxdict-e2e.XXXXXXXX)"
@@ -45,7 +50,7 @@ mkdir -p "$data"/{dictionaries/smoke,db,gateway,proposals,tmp,.wudict/{home,conf
 printf '%s\n' '#NAME "Smoke"' '#INDEX_LANGUAGE "English"' '#CONTENTS_LANGUAGE "English"' '' hello \
   $'\t[m1]a greeting[/m]' > "$data/dictionaries/smoke/smoke.dsl"
 
-(set +m; wudict_bin) > "$data/binary" &
+(set +m; wudict_bin) 9<&- > "$data/binary" &
 groups=("$!")
 wait "${groups[0]}"
 groups=()
@@ -53,7 +58,7 @@ read -r wudict < "$data/binary"
 # An override may be a bare filename relative to the repository.
 [[ "$wudict" = /* ]] || wudict="$PWD/$wudict"
 
-env -i PATH="$PATH" HOME="$data/.wudict/home" TMPDIR="$data/tmp" npm run build &
+env -i PATH="$PATH" HOME="$data/.wudict/home" TMPDIR="$data/tmp" npm run build 9<&- &
 groups=("$!")
 wait "${groups[0]}"
 groups=()
@@ -65,7 +70,7 @@ private=(env -i PATH="$PATH" HOME="$data/.wudict/home" TMPDIR="$data/tmp"
   XDG_CONFIG_HOME="$data/.wudict/config" XDG_STATE_HOME="$data/.wudict/state" XDG_DATA_HOME="$data/.wudict/data")
 "${private[@]}" DICT_DIR="$data/dictionaries" DB_DIR="$data/db" AUTH=on AUTH_TOKEN="$token" \
   SERVER_IP=127.0.0.1 SERVER_PORT="$port" USE_CACHED=1 INDEX_WORKERS=1 NO_BROWSER=1 TRAY=0 \
-  "$wudict" serve >/dev/null 2>&1 &
+  "$wudict" serve 9<&- >/dev/null 2>&1 &
 groups=("$!")
 # Wait for wuDict to listen before the gateway starts serving browser requests.
 for ((i=0; i<180; i++)); do
@@ -79,7 +84,7 @@ if ((i == 180)); then echo "wuDict did not become ready" >&2; exit 1; fi
 "${private[@]}" LISTEN_ADDR=127.0.0.1:4173 PUBLIC_URL=http://127.0.0.1:4173 DATA_DIR="$data" \
   WUDICT_URL="http://127.0.0.1:$port" AUTH_TOKEN="$token" BETTER_AUTH_SECRET="$secret" PWA_DIR="$PWD/pwa/dist" \
   ADMIN_USERNAME=e2eadmin ADMIN_EMAIL=e2eadmin@example.test ADMIN_PASSWORD=PXDict-e2e-only-4173 \
-  CLIENT_IP_HEADER=x-pxdict-test-ip node gateway/dist/pxdict-gateway.mjs >/dev/null 2>&1 &
+  CLIENT_IP_HEADER=x-pxdict-test-ip node gateway/dist/pxdict-gateway.mjs 9<&- >/dev/null 2>&1 &
 groups+=("$!")
 # Check each PID separately so an exit before supervision begins is observed too.
 while kill -0 "${groups[0]}" 2>/dev/null && kill -0 "${groups[1]}" 2>/dev/null; do

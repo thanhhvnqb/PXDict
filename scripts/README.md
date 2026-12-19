@@ -23,6 +23,7 @@ Both launchers use an executable `WUDICT_BIN` first, then
 On a cache miss, release mode needs curl and network access to the official CGO release
 for glibc Linux or macOS (amd64 or arm64). Set `WUDICT_BUILD=source` to clone the tag and build
 with git and the Go version required by wuDict. `WUDICT_REPO` defaults to `wuweidict/wudict`.
+The browser-test launcher requires the util-linux-compatible `flock` command.
 An offline launch requires the override or the cached executable.
 
 1. Start with a clean, committed candidate. Record whether `.cache/dev-data` exists and
@@ -55,10 +56,17 @@ To check rate limits on the same running stack, run
 Each attempt should reach the password error. Compare the desktop reports and screenshots
 before and after the mobile runs.
 
+Run `bash scripts/tests/app-test-contention.sh` to check concurrent startup and lock
+release without a running stack.
+
 For launcher acceptance, repeat with a listener on 6888 and inherited `DATA_DIR`,
 `ADMIN_PASSWORD_FILE`, `SMTP_URL_FILE` and OAuth secret-file settings pointing at
 disposable sentinels. Verify both tests pass and the sentinels and listener survive.
-Start a second launcher while the first is ready and verify it exits nonzero naming 4173.
+Start a second `npm run app:test` from the same checkout as soon as the first prints
+its private directory, while the gateway port is still free. Verify it exits nonzero
+with “another app:test launcher owns this checkout” before printing a directory or
+starting a build. Repeat once the first launcher is ready and confirm it still serves
+the article. After stopping it, verify a new launch can build and serve normally.
 For the late-bind case, occupy 4173 after the build starts and verify the same failure.
 Inspect the process tree with `ps -eo pid,ppid,pgid,comm`.
 On separate launches send `kill -TERM <npm-pid>` or `kill -INT <npm-pid>` during build,
