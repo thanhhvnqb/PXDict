@@ -161,6 +161,7 @@ Run from the repository root unless noted.
 |---|---|
 | Install dependencies | `npm ci` |
 | Run dev stack (wuDict + gateway + Vite) | `scripts/dev.sh` |
+| Run disposable built stack for browser tests | `npm run app:test` ([acceptance procedure](../scripts/README.md#real-stack-browser-tests)) |
 | Typecheck + lint + test everything | `npm run typecheck && npm run lint && npm test` |
 | Gateway tests only | `npm test -w @pxdict/gateway` |
 | PWA tests only | `npm test -w @pxdict/pwa` |

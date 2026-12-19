@@ -13,11 +13,12 @@
     "node": ">=26.13.0"
   },
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run typecheck --workspaces && tsc --noEmit -p .",
     "lint": "eslint .",
     "test": "npm test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
-    "gen:api": "npm run gen:api -w @pxdict/shared --"
+    "gen:api": "npm run gen:api -w @pxdict/shared --",
+    "app:test": "exec bash scripts/app-test.sh"
   },
   "overrides": {
     "openapi-typescript": {
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.58.2",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "globals": "^17.15.0",

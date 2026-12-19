@@ -21,6 +21,7 @@
 .cache/
 dist/
 build/
+test-results/
 coverage/
 *.log
 

@@ -30,8 +30,6 @@ shopt -s inherit_errexit
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 
-version="${WUDICT_VERSION:-$(tr -d '[:space:]' < WUDICT_VERSION)}"
-wudict_repo="${WUDICT_REPO:-wuweidict/wudict}"
 data="${DEV_DATA_DIR:-$repo_root/.cache/dev-data}"
 gateway_port="${GATEWAY_PORT:-8080}"
 wudict_port="${WUDICT_PORT:-6888}"
@@ -44,61 +42,10 @@ for cmd in node npm curl; do
 done
 
 # --- wuDict binary -------------------------------------------------------------------------------
-wudict_bin() {
-  if [[ -n "${WUDICT_BIN:-}" ]]; then
-    [[ -x "$WUDICT_BIN" ]] || die "WUDICT_BIN=$WUDICT_BIN is not executable"
-    printf '%s\n' "$WUDICT_BIN"
-    return
-  fi
-
-  local mode="${WUDICT_BUILD:-release}" os arch
-  case "$(uname -s)" in
-    Linux) os=linux ;;
-    Darwin) os=darwin ;;
-    *) die "unsupported OS $(uname -s): set WUDICT_BIN" ;;
-  esac
-  case "$(uname -m)" in
-    x86_64 | amd64) arch=amd64 ;;
-    aarch64 | arm64) arch=arm64 ;;
-    *) die "unsupported CPU $(uname -m): set WUDICT_BIN" ;;
-  esac
-
-  local dir="$repo_root/.cache/wudict/$version-$mode"
-  local bin="$dir/wudict"
-  if [[ -x "$bin" ]]; then
-    printf '%s\n' "$bin"
-    return
-  fi
-  mkdir -p "$dir"
-
-  case "$mode" in
-    release)
-      # Releases ship only -cgo binaries (docs/wudict-notes.md, Q0); they run on glibc hosts.
-      local url="https://github.com/$wudict_repo/releases/download/$version/wudict-$os-$arch-cgo"
-      log "downloading $url"
-      curl -fL --proto '=https' --retry 3 -o "$bin.part" "$url" \
-        || die "download failed; try WUDICT_BUILD=source or set WUDICT_BIN"
-      chmod +x "$bin.part"
-      mv "$bin.part" "$bin"
-      ;;
-    source)
-      # Same build as the image (docs/adr/0002-build-wudict-from-source.md).
-      command -v go >/dev/null || die "WUDICT_BUILD=source needs Go (version in wuDict's go.mod)"
-      local src="$dir/src"
-      rm -rf "$src"
-      log "building wuDict $version from source (purego)"
-      git clone --quiet --depth 1 --branch "$version" "https://github.com/$wudict_repo.git" "$src"
-      (cd "$src" && CGO_ENABLED=0 go build -buildvcs=false -trimpath -tags purego \
-        -ldflags "-s -w -X github.com/wuweidict/wudict/internal/cli.Version=$version" \
-        -o "$bin" .)
-      rm -rf "$src"
-      ;;
-    *) die "WUDICT_BUILD must be release or source" ;;
-  esac
-  printf '%s\n' "$bin"
-}
-
+# shellcheck source=scripts/wudict-bin.sh
+source scripts/wudict-bin.sh
 wudict="$(wudict_bin)"
+[[ "$wudict" = /* ]] || wudict="$repo_root/$wudict"
 log "wuDict: $wudict"
 
 # --- workspace dependencies (shared/, gateway/, pwa/) --------------------------------------------

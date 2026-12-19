@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
+- Disposable real-stack browser tests for sign-in, dictionary lookup and password rejection in desktop and mobile Chromium.
 - Isolated Docker development deployment via a dedicated Cloudflare Tunnel
   (`deploy/dev/compose.yaml`, `deploy/dev/.env.example`) and a read-only check for container
   health, isolation and public HTTPS (`scripts/dev-deploy-check.sh`).
