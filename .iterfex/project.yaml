@@ -1,13 +1,15 @@
 # iterfex project configuration. The engine reads this file from the base branch commit,
 # never from a worktree: commit changes to main before they take effect.
 config_schema_version: 1
-requires_iterfex: "26.1.1-dev.1"
+requires_iterfex: "26.1.3"
 base_branch: "main"
 merge_mode: no-ff                 # no-ff | ff-only | squash
 
 # Engine-run commands (shell syntax). Setup runs once per task before the baseline test run,
 # with network; the test command decides whether an implementation passes.
-setup_command: "npm ci"
+# Playwright refuses to download Chromium on Ubuntu 26.04; the override takes the 24.04 build.
+# It is a no-op once the matching build is in ~/.cache/ms-playwright.
+setup_command: "npm ci && PLAYWRIGHT_HOST_PLATFORM_OVERRIDE=ubuntu24.04-x64 npx playwright install chromium"
 dependency_files: [package.json, "*/package.json", package-lock.json]
 dependency_command: "npm install"
 # setup_timeout: 900
@@ -29,6 +31,26 @@ test_paths: ["**/*.test.*", "**/*.spec.*", "**/__tests__/**"]
 # test_report: build/junit.xml
 # format_command: "npx prettier -w ."
 # format_timeout: 300
+
+# Real-app browser tests (scripts/README.md "Real-stack browser tests"). The engine starts the
+# stack on fresh temporary data, waits for ready_url, runs each platform and stops the stack.
+# The JUnit file name comes from PLAYWRIGHT_JUNIT_OUTPUT_NAME; without it the report goes to stdout.
+app_test:
+  mode: auto
+  start: "npm run app:test"
+  ready_url: "http://127.0.0.1:4173/healthz"
+  ready_timeout: 300                 # a cold start builds every workspace first
+  paths: ["e2e/**"]
+  platforms:
+    - name: web-desktop
+      command: "PLAYWRIGHT_JUNIT_OUTPUT_NAME=build/e2e-desktop.xml npx playwright test --project=desktop"
+      report: build/e2e-desktop.xml
+      artifacts: ["test-results/desktop/**"]
+    - name: web-mobile               # a phone-size browser, not a phone
+      command: "PLAYWRIGHT_JUNIT_OUTPUT_NAME=build/e2e-mobile.xml npx playwright test --project=mobile"
+      report: build/e2e-mobile.xml
+      artifacts: ["test-results/mobile/**"]
+  not_here: [android, ios]
 
 # Added to the default protected paths (.iterfex/**, .github/workflows/**, AGENTS.md,
 # CLAUDE.md, .claude/**, .codex/**, .mcp.json). Also see .iterfex/protected-paths.
