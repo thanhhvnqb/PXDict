@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/", "**/coverage/", "**/node_modules/", ".cache/", "shared/src/wudict.schema.d.ts"],
+    ignores: ["**/dist/", "**/coverage/", "**/node_modules/", ".cache/", "build/", "test-results/", "shared/src/wudict.schema.d.ts"],
   },
   js.configs.recommended,
   {
