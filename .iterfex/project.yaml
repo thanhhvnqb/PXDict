@@ -67,5 +67,7 @@ roles:
   planner:     {profile: claude-sub, fallback: [codex-sub]}
   implementer: {profile: codex-sub, fallback: [claude-sub]}
   reviewer:    {profile: claude-sub, fallback: [codex-sub]}
+  # codex-sub's sandbox can refuse local connections, so it cannot drive the running app.
+  app_tester:  {profile: claude-sub}
 
 # second_reviewer: {enabled: true, profile: codex-sub}
