@@ -38,7 +38,7 @@ services:
     networks: [dev-internal]
 
   cloudflared:
-    image: cloudflare/cloudflared:2026.12.0
+    image: cloudflare/cloudflared:2026.12.2
     user: "${PXDICT_UID:?set PXDICT_UID to the output of id -u}:${PXDICT_GID:?set PXDICT_GID to the output of id -g}"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
