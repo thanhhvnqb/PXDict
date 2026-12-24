@@ -73,7 +73,7 @@ PXDict uses semantic versioning, separately from wuDict.
   image. In the same page, under *Manage Actions access*, check that this repository has write access.
 - **Actions permissions:** *Settings → Actions → General → Workflow permissions* can stay
   "Read repository contents". The workflow requests `packages: write` itself.
-- **Dependabot** ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens weekly PRs for npm,
+- **Dependabot** ([`.github/dependabot.yml`](../.github/dependabot.yml)) opens monthly PRs for npm,
   GitHub Actions and the `Dockerfile` base images. Better Auth (`better-auth`, `@better-auth/*`) always
   gets its own PR. Read its changelog before you merge, because it owns sessions, accounts and OAuth
   tokens. Then run `node gateway/scripts/gen-auth-schema.mjs` and, if the schema changed,

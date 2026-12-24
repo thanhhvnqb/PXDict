@@ -148,6 +148,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   GHSA-w3gc-668g-rf8f, GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh, which were fixed in 7.1.1.
 
 ### Fixed
+- "Reload" in the "A new version of PXDict is ready" prompt did nothing: the service worker ignored the
+  request to activate the waiting version. It now activates it and the page reloads.
 - The dev deployment now uses `pxdict-dev.pservix.com`, replacing `pxdict.dev.pservix.com`, because
   Cloudflare's free certificate covers only one subdomain level. Opening the new hostname while
   keeping the old `PUBLIC_URL` caused the gateway to reject every sign-in with `403 origin_mismatch`.

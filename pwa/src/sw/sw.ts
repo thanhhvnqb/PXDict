@@ -52,9 +52,15 @@ function currentUser(): Promise<string | undefined> {
 
 self.addEventListener("message", (e) => {
   const data: unknown = e.data;
-  if (typeof data === "object" && data !== null && (data as { type?: unknown }).type === userChangedMessage) {
+  if (typeof data !== "object" || data === null) return;
+  const { type } = data as { type?: unknown };
+  if (type === userChangedMessage) {
     userId = undefined;
     strategies.clear();
+  } else if (type === "SKIP_WAITING") {
+    // The user pressed "Reload" in the update prompt (workbox-window's messageSkipWaiting). With
+    // injectManifest nothing adds this handler for us; without it the new version waits forever.
+    e.waitUntil(self.skipWaiting());
   }
 });
 
