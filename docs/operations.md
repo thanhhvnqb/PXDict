@@ -253,8 +253,8 @@ the dictionary appears already indexed. If wuDict indexes it again (a new folder
 
 ## Updates
 
-CI publishes a tested image when wuDict or PXDict changes ([releasing.md](releasing.md)). The server
-pulls it daily with a systemd timer:
+CI moves `latest` only for a PXDict release or a wuDict update of the newest release, never for a
+merge to `main` ([releasing.md](releasing.md)). The server pulls it daily with a systemd timer:
 
 ```bash
 sudo cp ~/PXDict/deploy/systemd/pxdict-update.{service,timer} /etc/systemd/system/
@@ -274,11 +274,11 @@ format: CPU, RAM and swap use go up for a while. Pin a tag if you want to choose
 
 ## Rolling back
 
-Images are tagged `latest`, `wudict-<tag>`, `wudict-<tag>-<sha>` and `X.Y.Z` ([releasing.md](releasing.md)).
+Production images are tagged `latest`, `X.Y.Z` and `X.Y.Z-wudict-<tag>` ([releasing.md](releasing.md)).
 To go back, pin the previous tag in `.env` and recreate:
 
 ```bash
-sudoedit /opt/pxdict/.env                 # PXDICT_IMAGE=ghcr.io/thanhhvnqb/pxdict:wudict-v3.7.11-<sha>
+sudoedit /opt/pxdict/.env                 # PXDICT_IMAGE=ghcr.io/thanhhvnqb/pxdict:<X.Y.Z>-wudict-<tag>
 cd /opt/pxdict && sudo docker compose up -d
 ```
 

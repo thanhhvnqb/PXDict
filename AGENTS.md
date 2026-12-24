@@ -61,6 +61,8 @@ Dev/deploy/update/rollback/backup without `sudo`. Root only for justified one-ti
 
 Dev Compose in developer's home, host UID for host files.
 
+`main` → dev (`sha-<sha12>`); only a release or the released commit's wuDict update moves prod's `latest` ([ADR 0011](docs/adr/0011-releases-promote-the-dev-image.md)).
+
 Prod dedicated SSH user, rootless Docker, systemd user jobs. Home secrets 0600 via Compose secrets/`*_FILE` (own per container). No env, `.env`, images, git, logs. No prod secrets on dev.
 
 Both: non-root `user:`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `read_only: true` with writable volumes/tmpfs. No privileged, host net/PID/IPC, Docker socket. Needed mounts/ports only, read-only secrets/config, `mem_limit`, `pids_limit`, default seccomp/AppArmor.

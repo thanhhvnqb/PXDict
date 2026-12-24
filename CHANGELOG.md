@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Changed
+- A merge to `main` no longer reaches production: `build-image.yml` publishes `sha-<sha12>` for the dev
+  server, and only a release (`vX.Y.Z` tag, which promotes the tested `sha-<sha12>` image by digest)
+  or the daily wuDict update of the newest release moves `latest` (ADR 0011).
+
 ### Added
 - Disposable real-stack browser tests for sign-in, dictionary lookup and password rejection in desktop and mobile Chromium.
 - Isolated Docker development deployment via a dedicated Cloudflare Tunnel
