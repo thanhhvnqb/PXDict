@@ -85,7 +85,7 @@ data_mount() {
 
 check_confined() {
   local service="$1" id="$2" before="$failures" details
-  local user caps security readonly privileged network pid ipc memory pids
+  local user caps security read_only privileged network pid ipc memory pids
   # Keep mount paths on separate lines, since either path may contain spaces.
   if ! details="$(docker inspect -f '{{.Config.User}}
 {{json .HostConfig.CapDrop}}
@@ -106,7 +106,7 @@ check_confined() {
     IFS= read -r user
     IFS= read -r caps
     IFS= read -r security
-    IFS= read -r readonly
+    IFS= read -r read_only
     IFS= read -r privileged
     IFS= read -r network
     IFS= read -r pid
@@ -122,7 +122,7 @@ check_confined() {
   [[ "$caps" == *'"ALL"'* ]] || fail "$service: does not drop ALL capabilities"
   [[ "$security" == *'"no-new-privileges:true"'* || "$security" == *'"no-new-privileges"'* ]] ||
     fail "$service: no-new-privileges is disabled"
-  [[ "$readonly" == true ]] || fail "$service: root filesystem is writable"
+  [[ "$read_only" == true ]] || fail "$service: root filesystem is writable"
   [[ "$privileged" != true ]] || fail "$service: runs privileged"
   [[ "$network" != host ]] || fail "$service: uses the host network namespace"
   [[ "$pid" != host ]] || fail "$service: uses the host PID namespace"
