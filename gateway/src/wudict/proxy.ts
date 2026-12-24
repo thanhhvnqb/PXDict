@@ -5,14 +5,10 @@
 //
 // Resources are served twice: /res/<dict>/<path> for the signed-in PWA itself (session cookie), and
 // /r/<token>/<dict>/<path> for sandboxed dictionary iframes, which send no cookie (signed-url.ts).
-//
-// Without a session the caller is a guest: DictAccess lists only what admins opened to guests, and when
-// that is nothing every route answers 401 (ADR 0011).
 import type { Context, MiddlewareHandler } from "hono";
 import { Hono } from "hono";
-import { every } from "hono/combine";
 import type { z } from "zod";
-import type { OptionalAuthEnv } from "../auth/guards";
+import type { AuthEnv } from "../auth/guards";
 import { jsonError } from "../http/errors";
 import type { Logger } from "../log";
 import type { DictAccess, UserDictView } from "./catalog";
@@ -27,13 +23,11 @@ export interface WudictRoutesOptions {
   client: WudictClient;
   access: DictAccess;
   logger: Logger;
-  /** Loads the session, if any, before every route but /r/*; routes that are not allowlisted stay 404. */
-  guard: MiddlewareHandler<OptionalAuthEnv>;
-  /** Counts a guest's API request; answers the seconds to wait when there were too many, else 0. */
-  limitGuest: (c: Context) => number;
+  /** Runs before every session-protected route; routes that are not allowlisted stay 404. */
+  guard: MiddlewareHandler<AuthEnv>;
   /** Signs the resource URLs in search results for sandboxed iframes. */
   signer: ResourceSigner;
-  /** Called once wuDict accepted a search by a signed-in user (search history). Never throws into the response. */
+  /** Called once wuDict accepted a search (search history). Never throws into the response. */
   onSearch?: (userId: string, lookup: { query: string; mode: string; dictIds: string[] | null }) => void;
 }
 
@@ -59,28 +53,15 @@ const resourceCsp = "sandbox; default-src 'none'; img-src 'self' data:; media-sr
 /** wuDict refuses the gateway itself: 401 wrong token, 403 fetch-metadata guard, 421 unknown Host. */
 const refusedStatuses = new Set([401, 403, 421]);
 
-export function createWudictRoutes({ client, access, logger, guard, limitGuest, signer, onSearch }: WudictRoutesOptions): Hono<OptionalAuthEnv> {
-  const app = new Hono<OptionalAuthEnv>();
+export function createWudictRoutes({ client, access, logger, guard, signer, onSearch }: WudictRoutesOptions): Hono<AuthEnv> {
+  const app = new Hono<AuthEnv>();
   // Only for the methods that have a route, so anything else stays a plain 404. /r/* carries its own
   // credential (the signed token) instead.
-  const admitGuest: MiddlewareHandler<OptionalAuthEnv> = async (c, next) => {
-    if (!c.get("session")) {
-      if (!access.hasGuestDicts()) return jsonError(c, 401, "unauthenticated", "sign in first");
-      const wait = c.req.path.startsWith("/api/") ? limitGuest(c) : 0;
-      if (wait > 0) {
-        c.header("Retry-After", String(wait));
-        return jsonError(c, 429, "too_many_requests", "too many lookups; wait a moment or sign in");
-      }
-    }
-    await next();
-  };
-  const admit = every(guard, admitGuest) as MiddlewareHandler<OptionalAuthEnv>;
-  const guardReads: MiddlewareHandler<OptionalAuthEnv> = (c, next) =>
-    c.req.method === "GET" || c.req.method === "HEAD" ? admit(c, next) : next();
+  const guardReads: MiddlewareHandler<AuthEnv> = (c, next) =>
+    c.req.method === "GET" || c.req.method === "HEAD" ? guard(c, next) : next();
   for (const path of ["/api/dicts", "/api/search", "/api/suggest", "/res/:dict/*"]) app.use(path, guardReads);
 
-  /** The signed-in user, or null for a guest. */
-  const userId = (c: Context<OptionalAuthEnv>) => c.get("session")?.user.id ?? null;
+  const userId = (c: Context<AuthEnv>) => c.get("session").user.id;
 
   /** The gateway's token or Host is wrong: a deployment problem, never the user's. */
   const logRefused = (path: string, status: number) => {
@@ -192,7 +173,7 @@ export function createWudictRoutes({ client, access, logger, guard, limitGuest, 
         signal: c.req.raw.signal,
       });
       if (res.status !== 200) return await upstreamError(c, res);
-      if (onSearch && user !== null) {
+      if (onSearch) {
         try {
           const dictIds = explicit ? dicts.flatMap((d) => view.usable.get(d)?.dictId ?? []) : null;
           onSearch(user, { query: q.data.q.trim(), mode: q.data.mode ?? "prefix", dictIds });
@@ -238,10 +219,10 @@ export function createWudictRoutes({ client, access, logger, guard, limitGuest, 
   });
 
   /**
-   * Forwards one resource request for `user` (null: a guest). `prefix` is the path before `<rest>` (e.g. `/res/<dict>/`);
+   * Forwards one resource request for `user`. `prefix` is the path before `<rest>` (e.g. `/res/<dict>/`);
    * `crossOrigin` is set for /r/*, whose callers are opaque-origin iframes (fonts need CORS there).
    */
-  const serveResource = async (c: Context, user: string | null, dict: string, prefix: string, crossOrigin: boolean) => {
+  const serveResource = async (c: Context, user: string, dict: string, prefix: string, crossOrigin: boolean) => {
     // The raw (still percent-encoded) remainder after the prefix.
     const rawPath = new URL(c.req.url).pathname;
     const rest = rawPath.startsWith(prefix) ? checkResourcePath(rawPath.slice(prefix.length)) : undefined;

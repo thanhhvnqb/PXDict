@@ -11,7 +11,6 @@ import {
   type Me,
   type UserSettings,
 } from "./api/app";
-import { guestSearchAvailable } from "./api/wudict";
 import { onLocaleChange, t } from "./i18n";
 import { readLastUser, setActiveUser, wipeUserData, type LastUser } from "./lib/offline";
 import { loginUrl, navigate, safeNext, useLocation } from "./lib/router";
@@ -34,8 +33,7 @@ import { UpdatePrompt } from "./views/UpdatePrompt";
 
 type Session =
   | { kind: "loading" }
-  /** `guest`: the search page works without an account, on the dictionaries admins opened (ADR 0011). */
-  | { kind: "signed-out"; guest: boolean }
+  | { kind: "signed-out" }
   /** Online, with the full /app-api/me answer. */
   | { kind: "signed-in"; me: Me }
   /** The server cannot be reached; earlier lookups are available from the cache. */
@@ -84,18 +82,14 @@ export function App() {
       await setActiveUser({ id: me.user.id, name: me.user.name, role: me.user.role });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        // Before a guest searches: the service worker must not serve or fill the last user's cache.
-        await wipeUserData();
-        const guest = await guestSearchAvailable();
-        setFatal(null);
-        setSession({ kind: "signed-out", guest });
+        setSession({ kind: "signed-out" });
+      } else if (isNetworkError(err)) {
+        const last = readLastUser();
+        setSession(last ? { kind: "offline", user: last } : { kind: "signed-out" });
+        if (!last) setFatal(t("error.offline"));
       } else {
-        // Unreachable or failing server: only a 401 says the session is gone, so do not ask a known user
-        // to sign in again.
-        const network = isNetworkError(err);
-        const last = network || (err instanceof ApiError && err.status >= 500) ? readLastUser() : undefined;
-        setSession(last ? { kind: "offline", user: last } : { kind: "signed-out", guest: false });
-        setFatal(last ? null : t(network ? "error.offline" : "error.server"));
+        setFatal(t("error.server"));
+        setSession({ kind: "signed-out" });
       }
     }
   }, []);
@@ -104,26 +98,15 @@ export function App() {
     void loadMe();
   }, [loadMe]);
 
-  // Started without the server: check the session again when the network or the app comes back.
-  const unreachable = session.kind === "offline" || fatal !== null;
+  // Back online after starting offline: check the session again.
   useEffect(() => {
-    if (!unreachable) return;
-    const retry = () => {
-      if (document.visibilityState === "visible") void loadMe();
-    };
+    if (session.kind !== "offline") return;
+    const retry = () => void loadMe();
     addEventListener("online", retry);
-    document.addEventListener("visibilitychange", retry);
     return () => {
       removeEventListener("online", retry);
-      document.removeEventListener("visibilitychange", retry);
     };
-  }, [unreachable, loadMe]);
-
-  /** Signed out on the login screen: offer the guest search there once we know it exists. */
-  const offerGuest = useCallback(async () => {
-    const guest = await guestSearchAvailable();
-    if (guest) setSession((s) => (s.kind === "signed-out" ? { kind: "signed-out", guest } : s));
-  }, []);
+  }, [session.kind, loadMe]);
 
   // Any 401 (session expired or revoked elsewhere) goes back to the login screen, keeping the page.
   useEffect(
@@ -132,15 +115,12 @@ export function App() {
         setSession((s) => {
           if (s.kind === "signed-in" || s.kind === "offline") {
             if (!publicPaths.has(location.pathname)) navigate(loginUrl(), true);
-            void wipeUserData().then(offerGuest);
-            return { kind: "signed-out", guest: false };
+            return { kind: "signed-out" };
           }
-          // An admin closed the last public dictionary.
-          if (s.kind === "signed-out" && s.guest) return { kind: "signed-out", guest: false };
           return s;
         });
       }),
-    [offerGuest],
+    [],
   );
 
   // After client-side navigation, move focus to the new page (screen readers announce it, keyboard
@@ -157,11 +137,10 @@ export function App() {
   }, [inApp, loc.path]);
 
   // Signed out on a private page: go to the login screen and come back afterwards.
-  const guestSearch = session.kind === "signed-out" && session.guest && loc.path === "/";
   useEffect(() => {
-    if (session.kind === "signed-out" && !guestSearch && !publicPaths.has(loc.path)) navigate(loginUrl(), true);
+    if (session.kind === "signed-out" && !publicPaths.has(loc.path)) navigate(loginUrl(), true);
     if (session.kind === "signed-in" && publicPaths.has(loc.path)) navigate(safeNext(loc.query.get("next")), true);
-  }, [session.kind, guestSearch, loc]);
+  }, [session.kind, loc]);
 
   const doSignOut = () => {
     void (async () => {
@@ -171,9 +150,8 @@ export function App() {
         // Offline or already signed out: still forget everything on this device.
       }
       await wipeUserData();
-      setSession({ kind: "signed-out", guest: false });
+      setSession({ kind: "signed-out" });
       navigate("/login", true);
-      await offerGuest();
     })();
   };
 
@@ -201,45 +179,6 @@ export function App() {
     );
   }
 
-  const skipLink = (
-    <a
-      class="skip-link"
-      href={`#${contentId}`}
-      onClick={(e) => {
-        e.preventDefault();
-        focusContent();
-      }}
-    >
-      {t("nav.skip")}
-    </a>
-  );
-  const brand = (
-    <a class="brand" href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>
-      {t("app.name")}
-    </a>
-  );
-
-  if (guestSearch) {
-    return (
-      <>
-        {skipLink}
-        <header class="topbar">
-          {brand}
-          <nav aria-label={t("nav.main")}>
-            <a href={loginUrl()} onClick={(e) => { e.preventDefault(); navigate(loginUrl()); }}>
-              {t("login.signIn")}
-            </a>
-          </nav>
-        </header>
-        <div class="shell" id={contentId} tabIndex={-1}>
-          <SearchView loc={loc} historyEnabled={false} guest />
-          <p class="muted small">{t("guest.notice")}</p>
-        </div>
-        <UpdatePrompt />
-      </>
-    );
-  }
-
   if (session.kind === "signed-out") {
     return (
       <>
@@ -247,12 +186,7 @@ export function App() {
         {loc.path === "/reset-password" ? (
           <ResetPassword token={loc.query.get("token")} />
         ) : (
-          <Login
-            next={safeNext(loc.query.get("next"))}
-            callbackError={loc.query.get("error")}
-            onSignedIn={loadMe}
-            {...(session.guest ? { onGuest: () => { navigate("/"); } } : {})}
-          />
+          <Login next={safeNext(loc.query.get("next"))} callbackError={loc.query.get("error")} onSignedIn={loadMe} />
         )}
         <UpdatePrompt />
       </>
@@ -306,9 +240,20 @@ export function App() {
 
   return (
     <>
-      {skipLink}
+      <a
+        class="skip-link"
+        href={`#${contentId}`}
+        onClick={(e) => {
+          e.preventDefault();
+          focusContent();
+        }}
+      >
+        {t("nav.skip")}
+      </a>
       <header class="topbar">
-        {brand}
+        <a class="brand" href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>
+          {t("app.name")}
+        </a>
         <nav aria-label={t("nav.main")}>
           {session.kind === "offline" && <span class="badge">{t("status.offline")}</span>}
           {navLink("/history", t("nav.history"))}

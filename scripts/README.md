@@ -41,17 +41,15 @@ An offline launch requires the override or the cached executable.
    PLAYWRIGHT_JUNIT_OUTPUT_NAME=build/e2e-mobile.xml npx playwright test --project=mobile
    ```
 
-4. Inspect both XML files. Each must show three passing cases: “Signed-in lookup shows the hello
-   article”, “Wrong password keeps the sign-in form visible” and “A guest uses only the dictionary an
-   admin opened, until it is closed”. Check for a screenshot of each
+4. Inspect both XML files. Each must show two passing cases, “Signed-in lookup shows the hello
+   article” and “Wrong password keeps the sign-in form visible”. Check for a screenshot of each
    case under each of `test-results/desktop` and `test-results/mobile`.
 5. Stop the foreground launcher with Ctrl-C. Verify the recorded directory disappeared,
    its child processes exited, the dev-data checksums or absence match, and
    `git status --porcelain` is empty.
 
 The temporary admin login is `e2eadmin` (`e2eadmin@example.test`) with password
-`PXDict-e2e-only-4173`. The “Smoke” dictionary defines `hello` as “a greeting”;
-“Guest desktop” and “Guest mobile” are opened to guests and closed again by the test of that project. Each test
+`PXDict-e2e-only-4173`. The dictionary defines `hello` as “a greeting”. Each test
 sets a fresh client address in `x-pxdict-test-ip` before navigation.
 
 To check rate limits on the same running stack, run

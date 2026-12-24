@@ -20,7 +20,6 @@ Multi-user TS PWA. [Pinned wuDict](docs/contributor-reference.md#1-what-this-pro
 6. Keep `AUTH=on`, `SERVER_IP=127.0.0.1`.
 7. Keep `USE_CACHED=1`, `HOME`/`XDG_*` in `/data/.wudict/`. Key by gateway id + library `uuid`.
 8. PXDict accounts via Better Auth only. No custom hashing/sessions/OAuth. Outer login: ADR.
-9. Guests: only lookups in `global` dictionaries with admin-set `guest_access` ([ADR 0011](docs/adr/0011-guest-access.md)). Everything else needs a session.
 
 ## 3. Repository layout
 

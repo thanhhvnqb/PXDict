@@ -215,20 +215,12 @@ Three ways, all ending in the same catalogue:
    ```
 
    Then *Admin → Dictionaries → Rescan the dictionary folder*, and index the new entry from the same
-   screen. New dictionaries found this way are visible to every user (`BUILTIN_DICT_VISIBILITY=global`)
+   screen. New dictionaries found this way are visible to everyone (`BUILTIN_DICT_VISIBILITY=global`)
    or to no one until published (`hidden`).
 3. **Off-box indexing** for dictionaries too large to index on the VPS (below).
 
 Keep one dictionary per folder: wuDict names its index folder after the file, and the gateway keys
 dictionaries on the index's `uuid` ([wudict-notes Q6](wudict-notes.md#q6-dictionary-ids)).
-
-### Lookups without an account
-
-By default every lookup needs an account. To open a dictionary to anyone who can reach the site, tick
-*Usable without signing in* under *Admin → Dictionaries* (only for dictionaries visible to every user;
-check the licence first). Visitors then get the search page with those dictionaries only; untick it and
-access ends at once. Visitors are limited to 240 requests a minute per address, so set
-`CLIENT_IP_HEADER` behind a proxy ([ADR 0011](adr/0011-guest-access.md)).
 
 ## Indexing off-box
 

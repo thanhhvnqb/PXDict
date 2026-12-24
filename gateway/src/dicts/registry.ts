@@ -14,10 +14,8 @@
 // Admins may also search every listed dictionary they cannot normally use (hidden ones, other users'
 // private ones) by naming it in `dict=`: that is how a proposal approved as "hidden" is tried before it
 // is published (ADR 0008). Those dictionaries are never part of an admin's default search set.
-//
-// Guests (no account) may use only the global dictionaries an admin opened with `guest_access` (ADR 0011).
 import fs from "node:fs";
-import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { hasAdminRole } from "../auth/auth";
 import type { Db } from "../db/client";
 import { dictionaries, user, userDicts } from "../db/schema";
@@ -70,13 +68,6 @@ export function slugify(title: string): string {
     .replace(/-+$/, "");
   return slug || "dict";
 }
-
-/** What a guest may use: an admin's explicit choice, on a dictionary every user may use. */
-const openToGuests = and(
-  eq(dictionaries.visibility, "global"),
-  eq(dictionaries.guestAccess, true),
-  isNotNull(dictionaries.wudictId),
-);
 
 export class DictRegistry implements DictAccess {
   readonly #db: Db;
@@ -222,12 +213,10 @@ export class DictRegistry implements DictAccess {
 
   /**
    * The same list, keyed for the proxy; only dictionaries wuDict lists now. For an admin, every other
-   * listed dictionary follows, usable by name but never enabled. A guest (null) gets the dictionaries
-   * open to guests, by title.
+   * listed dictionary follows, usable by name but never enabled.
    */
-  async forUser(userId: string | null): Promise<UserDictView> {
+  async forUser(userId: string): Promise<UserDictView> {
     await this.refresh();
-    if (userId === null) return this.#forGuest();
     const usable = new Map<string, UsableDict>();
     const enabled: string[] = [];
     for (const u of this.list(userId)) {
@@ -247,20 +236,6 @@ export class DictRegistry implements DictAccess {
     return { usable, enabled };
   }
 
-  hasGuestDicts(): boolean {
-    return this.#db.select({ id: dictionaries.id }).from(dictionaries).where(openToGuests).limit(1).get() !== undefined;
-  }
-
-  #forGuest(): UserDictView {
-    const rows = this.#db.select().from(dictionaries).where(openToGuests).all();
-    rows.sort((a, b) => a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
-    const usable = new Map<string, UsableDict>();
-    for (const d of rows) {
-      if (d.wudictId) usable.set(d.wudictId, { dictId: d.id, title: d.title, enabled: true, trusted: d.trustedRender });
-    }
-    return { usable, enabled: [...usable.keys()] };
-  }
-
   /** The role in the database (not the session's cookie cache), like guards.requireAdmin. */
   #isAdmin(userId: string): boolean {
     const u = this.#db.select({ role: user.role, banned: user.banned }).from(user).where(eq(user.id, userId)).get();
@@ -278,9 +253,8 @@ export class DictRegistry implements DictAccess {
   }
 
   /**
-   * Changes a dictionary's title, visibility, owner, trusted_render or guest access. Answers the row,
-   * undefined when it does not exist, "owner_required" for a private dictionary without an owner, or
-   * "not_global" when opening a dictionary to guests that not every user may use.
+   * Changes a dictionary's title, visibility, owner or trusted_render. Answers the row, undefined when
+   * it does not exist, or "owner_required" for a private dictionary without an owner.
    */
   updateDict(
     dictId: string,
@@ -289,23 +263,19 @@ export class DictRegistry implements DictAccess {
       visibility?: DictionaryRow["visibility"] | undefined;
       ownerUserId?: string | undefined;
       trustedRender?: boolean | undefined;
-      guestAccess?: boolean | undefined;
     },
-  ): DictionaryRow | "owner_required" | "not_global" | undefined {
+  ): DictionaryRow | "owner_required" | undefined {
     const row = this.get(dictId);
     if (!row) return undefined;
     const visibility = patch.visibility ?? row.visibility;
     const owner = patch.ownerUserId ?? row.ownerUserId;
     if (visibility === "private" && !owner) return "owner_required";
-    if (patch.guestAccess && visibility !== "global") return "not_global";
     return this.#db
       .update(dictionaries)
       .set({
         ...(patch.title !== undefined ? { title: patch.title } : {}),
         ...(patch.trustedRender !== undefined ? { trustedRender: patch.trustedRender } : {}),
         visibility,
-        // Hiding a dictionary withdraws the admin's consent: publishing it again does not reopen it to guests.
-        guestAccess: visibility === "global" && (patch.guestAccess ?? row.guestAccess),
         // Only a private dictionary has an owner.
         ownerUserId: visibility === "private" ? owner : null,
         updatedAt: new Date(),

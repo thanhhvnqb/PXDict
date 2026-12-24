@@ -5,8 +5,7 @@ test.beforeEach(async ({ page }) => {
   // Give each browser attempt a separate rate-limit bucket, including on reruns.
   const address = randomBytes(14).toString("hex").match(/.{4}/g) ?? [];
   await page.setExtraHTTPHeaders({ "x-pxdict-test-ip": ["fd00", ...address].join(":") });
-  // Not "/": that is the guest search while guest.spec.ts has a dictionary open.
-  await page.goto("/login");
+  await page.goto("/");
   await page.getByLabel("Email or username").fill("e2eadmin");
 });
 

@@ -48,13 +48,7 @@ data="$(mktemp -d /tmp/pxdict-e2e.XXXXXXXX)"
 echo "Temporary application directory: $data"
 mkdir -p "$data"/{dictionaries/smoke,db,gateway,proposals,tmp,.wudict/{home,config,data,state}}
 printf '%s\n' '#NAME "Smoke"' '#INDEX_LANGUAGE "English"' '#CONTENTS_LANGUAGE "English"' '' hello \
-  $'\t[m1]a greeting[/m]' welcome $'\t[m1]for members[/m]' > "$data/dictionaries/smoke/smoke.dsl"
-# One dictionary per Playwright project for e2e/guest.spec.ts to open and close: projects run in parallel.
-for project in desktop mobile; do
-  mkdir "$data/dictionaries/guest-$project"
-  printf '%s\n' "#NAME \"Guest $project\"" '#INDEX_LANGUAGE "English"' '#CONTENTS_LANGUAGE "English"' '' welcome \
-    $'\t[m1]for '"$project visitors[/m]" > "$data/dictionaries/guest-$project/guest-$project.dsl"
-done
+  $'\t[m1]a greeting[/m]' > "$data/dictionaries/smoke/smoke.dsl"
 
 (set +m; wudict_bin) 9<&- > "$data/binary" &
 groups=("$!")

@@ -7,8 +7,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [Unreleased]
 
 ### Added
-- Lookups without an account in the dictionaries an admin opens (*Usable without signing in*, off by default),
-  rate limited per address; all other dictionaries and features still need sign-in. ADR 0011.
 - Disposable real-stack browser tests for sign-in, dictionary lookup and password rejection in desktop and mobile Chromium.
 - Isolated Docker development deployment via a dedicated Cloudflare Tunnel
   (`deploy/dev/compose.yaml`, `deploy/dev/.env.example`) and a read-only check for container
@@ -150,8 +148,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   GHSA-w3gc-668g-rf8f, GHSA-ghv9-86vm-4v8m and GHSA-m6qr-m48x-3xhh, which were fixed in 7.1.1.
 
 ### Fixed
-- Renewed session cookies were dropped on `/api/*` and `/res/*`, so an active user could be signed out early.
-- The app no longer shows the login screen to a signed-in user when the server is briefly failing.
 - The dev deployment now uses `pxdict-dev.pservix.com`, replacing `pxdict.dev.pservix.com`, because
   Cloudflare's free certificate covers only one subdomain level. Opening the new hostname while
   keeping the old `PUBLIC_URL` caused the gateway to reject every sign-in with `403 origin_mismatch`.
