@@ -1,5 +1,5 @@
 // Builds the gateway's Hono app: security headers, /healthz, Better Auth under /app-api/auth, PXDict's
-// /app-api, the allowlisted wuDict proxy (behind a session check) and the static PWA.
+// /app-api, the allowlisted wuDict proxy (for signed-in users, and guests where admins allow it) and the static PWA.
 import { createHash, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import type { Health } from "@pxdict/shared";
@@ -15,6 +15,7 @@ import * as schema from "./db/schema";
 import { clientIp } from "./http/client-ip";
 import { jsonError } from "./http/errors";
 import { Metrics, metricsContentType, routeGroup } from "./http/metrics";
+import { GuestLimiter } from "./http/guest-limit";
 import { originCheck } from "./http/origin";
 import { securityHeaders } from "./http/security";
 import type { Logger } from "./log";
@@ -260,6 +261,7 @@ export function createApp(opts: AppOptions): Hono<AuthEnv> & { services: AppServ
 
   app.all("/app-api/*", (c) => jsonError(c, 404, "not_found", "no such endpoint"));
 
+  const guestLimiter = new GuestLimiter();
   const signer = new ResourceSigner(config.auth.secret);
   app.route(
     "/",
@@ -267,7 +269,8 @@ export function createApp(opts: AppOptions): Hono<AuthEnv> & { services: AppServ
       client: wudict,
       access: registry,
       logger,
-      guard: guards.requireUser,
+      guard: guards.optionalUser,
+      limitGuest: (c) => guestLimiter.hit(clientIp(c, config.auth.clientIpHeader)),
       signer,
       onSearch: (userId, lookup) => {
         if (settings.get(userId).historyEnabled) history.record(userId, lookup);

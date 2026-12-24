@@ -16,6 +16,7 @@ port, one volume**, small enough for a 1 GB VPS.
 - 👤 Self-managed accounts with user/admin roles and invite-based registration; sign in with a password,
   passkeys, Google/GitHub/Microsoft/Apple/…, any OpenID Connect provider, or an email link/code, with
   optional two-factor authentication ([Better Auth](https://www.better-auth.com/))
+- 🔓 Optional lookups without an account, only in the dictionaries an admin opens
 - 🕘 Per-user search history, favorites, settings and dictionary selection
 - 📤 Users propose new dictionaries; admins review them in a quarantine area before enabling them
 - 🧹 Storage dashboard for admins: delete originals, indexes and leftovers with a dry-run preview

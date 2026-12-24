@@ -36,6 +36,8 @@ export const dictionaries = sqliteTable(
     ownerUserId: text("owner_user_id"),
     /** Allows same-origin (style A) rendering; off by default. */
     trustedRender: integer("trusted_render", { mode: "boolean" }).notNull().default(false),
+    /** Searchable without signing in; only effective while visibility is 'global' (ADR 0011). */
+    guestAccess: integer("guest_access", { mode: "boolean" }).notNull().default(false),
     sourcePath: text("source_path"),
     sourceBytes: integer("source_bytes"),
     indexBytes: integer("index_bytes"),

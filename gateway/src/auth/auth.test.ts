@@ -119,6 +119,21 @@ describe("password sign-in and sessions", () => {
     expect((await client.request("/app-api/me")).status).toBe(401);
   });
 
+  it("keeps an active user signed in: using the app pushes the 30-day expiry and the cookie back", async () => {
+    const h = harness();
+    const { user, client } = await h.signedIn({ email: "ann@example.com" });
+    const day = 86_400_000;
+    // Last renewed 25 days ago.
+    h.db.update(sessionTable).set({ expiresAt: new Date(Date.now() + 5 * day) }).where(eq(sessionTable.userId, user.id)).run();
+    client.cookies.delete("pxdict.session_data");
+    const res = await client.request("/api/search?q=cat");
+    expect(res.status).toBe(200);
+    const cookie = res.headers.getSetCookie().find((c) => c.startsWith("pxdict.session_token="));
+    expect(cookie).toMatch(/Max-Age=2592000/i);
+    const row = h.db.select().from(sessionTable).where(eq(sessionTable.userId, user.id)).get();
+    expect(row?.expiresAt.getTime()).toBeGreaterThan(Date.now() + 29 * day);
+  });
+
   it("replaces a client-supplied client IP header", async () => {
     const h = harness();
     await h.createUser({ email: "ann@example.com" });

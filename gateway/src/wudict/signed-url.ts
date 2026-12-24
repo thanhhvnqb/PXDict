@@ -17,8 +17,12 @@ export const bucketMs = 60 * 60 * 1000;
 
 const sigBytes = 16;
 
+/** Stands for a guest in the payload; never a user id (those are letters and digits). */
+const guest = "@guest";
+
 export interface VerifiedToken {
-  userId: string;
+  /** null for a guest. */
+  userId: string | null;
   expiresAt: number;
 }
 
@@ -36,15 +40,15 @@ export class ResourceSigner {
     return createHmac("sha256", this.#key).update(`${payload}\n${dict}`).digest().subarray(0, sigBytes);
   }
 
-  /** The token for one user and dictionary, valid until the end of the next bucket. */
-  token(userId: string, dict: string): string {
+  /** The token for one user (null: a guest) and dictionary, valid until the end of the next bucket. */
+  token(userId: string | null, dict: string): string {
     const expiresAt = (Math.floor(this.#now() / bucketMs) + 2) * bucketMs;
-    const payload = `${userId}:${String(expiresAt)}`;
+    const payload = `${userId ?? guest}:${String(expiresAt)}`;
     return `${Buffer.from(payload).toString("base64url")}.${this.#sign(payload, dict).toString("base64url")}`;
   }
 
   /** The signed prefix replacing `/res/<dict>/`. */
-  prefix(userId: string, dict: string): string {
+  prefix(userId: string | null, dict: string): string {
     return `/r/${this.token(userId, dict)}/${dict}/`;
   }
 
@@ -59,7 +63,7 @@ export class ResourceSigner {
     if (!m?.[1] || !m[2]) return undefined;
     const expiresAt = Number(m[2]);
     if (expiresAt <= this.#now()) return undefined;
-    return { userId: m[1], expiresAt };
+    return { userId: m[1] === guest ? null : m[1], expiresAt };
   }
 }
 

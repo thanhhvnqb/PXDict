@@ -70,8 +70,8 @@ create with metadata and the file list, `PUT …/files/{index}` chunks of at mos
 and types, reads the main file's header and moves the files into `/data/proposals/<id>/`. Admins review
 them under `/app-api/admin/proposals`; approving moves the files into `/data/dictionaries/<dictId>/` and
 indexes them in the background (rescan + ingest) before users see the dictionary. Rejecting or
-withdrawing deletes the files at once. `/app-api/admin/dicts` changes visibility, owner, title and trusted
-rendering, rescans, and retries indexing. The hourly job drops uploads unfinished for 24 hours.
+withdrawing deletes the files at once. `/app-api/admin/dicts` changes visibility, owner, title, trusted
+rendering and guest access ([ADR 0011](../docs/adr/0011-guest-access.md)), rescans, and retries indexing. The hourly job drops uploads unfinished for 24 hours.
 
 Command line, from the container or with `DATA_DIR` set (see [`docs/operations.md`](../docs/operations.md)):
 
@@ -92,7 +92,7 @@ forgotten admin password). `db backup` writes a consistent copy of the database 
 | `src/app.ts` | The Hono app: security headers, `/healthz`, Better Auth, `/app-api`, wuDict proxy, static PWA |
 | `src/auth/auth.ts` | The Better Auth instance: methods, sessions, rate limits, registration policy, last-admin rule, audit hooks |
 | `src/auth/plugins.ts` | Better Auth plugins enabled by configuration (also read by the schema generator) |
-| `src/auth/guards.ts` | `requireUser` / `requireAdmin` |
+| `src/auth/guards.ts` | `requireUser` / `requireAdmin`, and `optionalUser` (guests allowed) for the wuDict proxy |
 | `src/auth/routes.ts` | `/app-api/auth/methods`, `/app-api/auth/invite`, `/app-api/me`, `/app-api/admin/invites` |
 | `src/auth/invites.ts`, `bootstrap.ts` | Invite codes; first admin and the rescue CLI |
 | `src/http/origin.ts`, `client-ip.ts` | Origin check for writes; the client address handed to Better Auth |

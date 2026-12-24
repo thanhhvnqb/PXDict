@@ -48,6 +48,7 @@ afterEach(() => {
 describe("App", () => {
   it("sends a signed-out visitor to the login screen, keeping the pending lookup", async () => {
     backend.on("GET", "/app-api/me", unauthorized);
+    backend.on("GET", "/api/dicts", unauthorized); // no public dictionary
     mount("/?q=cat");
     await vi.waitFor(() => {
       expect(root.querySelector("h2")?.textContent).toBe("Sign in");
@@ -129,6 +130,78 @@ describe("App", () => {
     mount("/");
     await vi.waitFor(() => {
       expect(root.querySelector(".topbar")?.textContent).toContain("Offline");
+    });
+  });
+
+  it("keeps a known user in the app when the server fails, and recovers", async () => {
+    localStorage.setItem("pxdict.user", JSON.stringify({ id: "user1", name: "Reader", role: "user" }));
+    let up = false;
+    backend.on("GET", "/app-api/me", () => (up ? Response.json(me) : new Response("bad gateway", { status: 502 })));
+    mount("/");
+    await vi.waitFor(() => {
+      expect(root.querySelector(".topbar")?.textContent).toContain("Offline");
+    });
+    expect(location.pathname).toBe("/");
+    up = true;
+    dispatchEvent(new Event("online"));
+    await vi.waitFor(() => {
+      expect(root.querySelector(".topbar")?.textContent).not.toContain("Offline");
+    });
+  });
+
+  describe("without an account", () => {
+    const publicDict = () =>
+      ndjson([
+        { t: "begin" },
+        { t: "dict", dict: { id: "d1", dictId: "one", enabled: true, name: "Dict One", format: "mdx", entries: 1, caps: {}, trustedRender: false } },
+        { t: "end" },
+      ]);
+    beforeEach(() => {
+      backend.on("GET", "/app-api/me", unauthorized);
+      backend.on("GET", "/api/dicts", publicDict);
+      backend.on("GET", "/api/search", () =>
+        ndjson([
+          { t: "begin", slots: [{ dict: "d1", name: "Dict One" }] },
+          { t: "hit", i: 0, dict: "d1", name: "Dict One", results: [{ Headword: "cat", Body: "a pet" }] },
+          { t: "end" },
+        ]),
+      );
+    });
+
+    it("searches the public dictionaries and offers to sign in", async () => {
+      localStorage.setItem("pxdict.user", JSON.stringify({ id: "old", name: "Old", role: "user" }));
+      mount("/?q=cat");
+      await vi.waitFor(() => {
+        expect(root.querySelector(".dict summary")?.textContent).toContain("Dict One");
+      });
+      expect(location.pathname).toBe("/");
+      expect(root.querySelector(".star")).toBeNull();
+      // Nothing of the previous user is left, and no personal data is requested.
+      expect(localStorage.getItem("pxdict.user")).toBeNull();
+      expect(backend.requests.map((r) => new URL(r.url).pathname).filter((x) => x.startsWith("/app-api/me/"))).toEqual([]);
+
+      root.querySelector<HTMLAnchorElement>(".topbar nav a")?.click();
+      await vi.waitFor(() => {
+        expect(location.pathname + location.search).toBe("/login?next=%2F%3Fq%3Dcat");
+      });
+      await vi.waitFor(() => {
+        expect(text()).toContain("Continue without signing in");
+      });
+    });
+
+    it("asks to sign in for a dictionary that is not public", async () => {
+      mount("/?q=cat&dict=d2");
+      await vi.waitFor(() => {
+        expect(text()).toContain("This dictionary is not available without signing in.");
+      });
+      expect(root.querySelector(".dict")).toBeNull();
+    });
+
+    it("still needs an account for every other page", async () => {
+      mount("/history");
+      await vi.waitFor(() => {
+        expect(location.pathname + location.search).toBe("/login?next=%2Fhistory");
+      });
     });
   });
 

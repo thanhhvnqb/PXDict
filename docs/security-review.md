@@ -29,6 +29,8 @@ here.
 - **Sessions:** 30-day sliding expiry renewed at most daily; the signed cookie cache lasts 60 s, and admin
   routes (`requireAdmin`) always read the database, so a demotion or ban applies to admin actions at once.
   Password resets revoke every session.
+- **Guests** ([ADR 0011](adr/0011-guest-access.md), added after this review): without a session only lookups in
+  dictionaries an admin opened, rate limited per address; every other route answers 401.
 - **Account linking:** only through emails verified on both sides (`trustedProviders: []`,
   `allowDifferentEmails: false`), and the last sign-in method cannot be unlinked. OAuth tokens are
   encrypted at rest; generic OIDC uses PKCE and verifies ID tokens.

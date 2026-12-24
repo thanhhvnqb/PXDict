@@ -17,8 +17,10 @@ export interface UserDictView {
 export type UsableDict = DictLabel;
 
 export interface DictAccess {
-  /** The dictionaries `userId` may use. Throws WudictCatalogError etc. when wuDict cannot be asked. */
-  forUser(userId: string, signal?: AbortSignal): Promise<UserDictView>;
+  /** The dictionaries `userId` (null: a guest) may use. Throws WudictCatalogError etc. when wuDict cannot be asked. */
+  forUser(userId: string | null, signal?: AbortSignal): Promise<UserDictView>;
+  /** True when at least one dictionary is open to guests; without one, everything needs a session. */
+  hasGuestDicts(): boolean;
 }
 
 /** One /api/dicts row, reduced to what the gateway needs (paths stay inside the gateway). */

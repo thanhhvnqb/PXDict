@@ -157,6 +157,7 @@ export function createProposalRoutes(opts: ProposalRoutesOptions): Hono<AuthEnv>
       visibility: d.visibility,
       owner: d.ownerUserId ? { id: d.ownerUserId, name: names.get(d.ownerUserId) ?? null } : null,
       trustedRender: d.trustedRender,
+      guestAccess: d.guestAccess,
       available: d.wudictId !== null,
       wudictId: d.wudictId,
       indexed: d.libraryDir !== null,
@@ -203,12 +204,21 @@ export function createProposalRoutes(opts: ProposalRoutesOptions): Hono<AuthEnv>
     const row = registry.updateDict(id, body);
     if (row === undefined) return jsonError(c, 404, "not_found", "no such dictionary");
     if (row === "owner_required") return jsonError(c, 400, "owner_required", "a private dictionary needs an owner");
+    if (row === "not_global") return jsonError(c, 400, "not_global", "only a dictionary every user may use can be opened to guests");
     recordAudit(db, {
       actorUserId: uid(c),
       action: "dict.update",
       targetType: "dictionary",
       targetId: id,
-      details: { before: before && { title: before.title, visibility: before.visibility, trustedRender: before.trustedRender }, change: body },
+      details: {
+        before: before && {
+          title: before.title,
+          visibility: before.visibility,
+          trustedRender: before.trustedRender,
+          guestAccess: before.guestAccess,
+        },
+        change: body,
+      },
     });
     const [dto] = adminDicts([row]);
     return c.json(dto);

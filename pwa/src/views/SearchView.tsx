@@ -5,7 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import { deleteFavorite, getFavorites, getHistory, saveFavorite } from "../api/app";
 import { listDicts, searchModes, type GatewayDict, type SearchMode } from "../api/wudict";
 import { t } from "../i18n";
-import { navigate, type Location } from "../lib/router";
+import { loginUrl, navigate, type Location } from "../lib/router";
 import { getDefaultMode } from "../lib/search-prefs";
 import { Results } from "./Results";
 import { SearchBox } from "./SearchBox";
@@ -38,9 +38,17 @@ export const favoriteKey = (dictId: string, headword: string) => `${dictId}\n${h
 /** Recent distinct lookups offered while the search box is empty. */
 const recentCount = 8;
 
-export function SearchView({ loc, historyEnabled }: { loc: Location; historyEnabled: boolean }) {
+export interface SearchViewProps {
+  loc: Location;
+  historyEnabled: boolean;
+  /** Nobody is signed in: only public dictionaries, no saved words. */
+  guest?: boolean;
+}
+
+export function SearchView({ loc, historyEnabled, guest = false }: SearchViewProps) {
   const { q, mode, only } = queryFrom(loc.query);
   const [dicts, setDicts] = useState<ReadonlyMap<string, GatewayDict>>(new Map());
+  const [dictsLoaded, setDictsLoaded] = useState(false);
   const [saved, setSaved] = useState<ReadonlySet<string> | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
 
@@ -49,23 +57,26 @@ export function SearchView({ loc, historyEnabled }: { loc: Location; historyEnab
     listDicts(ctrl.signal).then(
       (list) => {
         setDicts(new Map(list.map((d) => [d.id, d])));
+        setDictsLoaded(true);
       },
       () => {
         // Offline without a cached list: results render sandboxed, which is always safe.
       },
     );
-    getFavorites(ctrl.signal).then(
-      (list) => {
-        setSaved(new Set(list.map((f) => favoriteKey(f.dictId, f.headword))));
-      },
-      () => {
-        // Offline: no save buttons.
-      },
-    );
+    if (!guest) {
+      getFavorites(ctrl.signal).then(
+        (list) => {
+          setSaved(new Set(list.map((f) => favoriteKey(f.dictId, f.headword))));
+        },
+        () => {
+          // Offline: no save buttons.
+        },
+      );
+    }
     return () => {
       ctrl.abort();
     };
-  }, []);
+  }, [guest]);
 
   // Recent lookups, refreshed after each search.
   useEffect(() => {
@@ -119,6 +130,9 @@ export function SearchView({ loc, historyEnabled }: { loc: Location; historyEnab
     });
   };
 
+  // A link to one dictionary that is not public (or does not exist: the guest is not told which).
+  const needsSignIn = guest && dictsLoaded && only !== undefined && !dicts.has(only);
+
   return (
     <>
       <SearchBox
@@ -131,13 +145,20 @@ export function SearchView({ loc, historyEnabled }: { loc: Location; historyEnab
       />
       {only && (
         <p class="muted small">
-          {t("search.onlyOne", { name: dicts.get(only)?.name ?? only })}{" "}
+          {t(needsSignIn ? "guest.dictNeedsSignIn" : "search.onlyOne", { name: dicts.get(only)?.name ?? only })}{" "}
+          {needsSignIn && (
+            <>
+              <a href={loginUrl()} onClick={(e) => { e.preventDefault(); navigate(loginUrl()); }}>
+                {t("login.signIn")}
+              </a>{" "}
+            </>
+          )}
           <button type="button" class="link" onClick={() => { navigate(searchPath(q, mode)); }}>
             {t("search.allDicts")}
           </button>
         </p>
       )}
-      {q ? (
+      {needsSignIn ? null : q ? (
         <Results
           q={q}
           mode={mode}
