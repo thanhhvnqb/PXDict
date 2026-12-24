@@ -3,14 +3,14 @@ updates:
   - package-ecosystem: github-actions
     # The root also covers the composite action in .github/actions/.
     directories: ["/", "/.github/actions/*"]
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     groups:
       actions:
         patterns: ["*"]
   - package-ecosystem: npm
     # Root of the npm workspace (shared/, gateway/, pwa/): one lockfile.
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     groups:
       # Better Auth stores sessions, accounts and OAuth tokens: every upgrade gets its own PR and is
       # reviewed by hand against its changelog (and `gen-auth-schema.mjs --check`), never batched.
@@ -25,7 +25,7 @@ updates:
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
     ignore:
       # Node.js stays on the LTS line chosen in AGENTS.md; a new major is a deliberate change.
       - dependency-name: node
@@ -33,4 +33,4 @@ updates:
   - package-ecosystem: docker-compose
     # Track the cloudflared pins in the production and development Compose files.
     directories: [/deploy, /deploy/dev]
-    schedule: { interval: weekly }
+    schedule: { interval: monthly }
