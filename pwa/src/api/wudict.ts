@@ -16,23 +16,13 @@ export const searchModes: readonly SearchMode[] = ["exact", "prefix", "fts", "wi
 
 const ndjson = "application/x-ndjson";
 
-/** GET /api/dicts: the dictionaries this user (or guest) may search, in their order. */
+/** GET /api/dicts: the dictionaries this user may search, in their order. */
 export async function listDicts(signal?: AbortSignal): Promise<GatewayDict[]> {
   const res = await send("/api/dicts", { headers: { Accept: ndjson }, ...(signal ? { signal } : {}) });
   if (!res.ok || !res.body) throw await toApiError(res);
   const dicts: GatewayDict[] = [];
   for await (const line of readNdjson<DictsLine>(res.body)) if (line.t === "dict") dicts.push(line.dict);
   return dicts;
-}
-
-/** Without a session: true when an admin opened at least one dictionary to visitors (ADR 0011). */
-export async function guestSearchAvailable(): Promise<boolean> {
-  try {
-    return (await listDicts()).length > 0;
-  } catch {
-    // 401: nothing is public. Anything else: the login screen is the safe fallback.
-    return false;
-  }
 }
 
 export interface SearchParams {

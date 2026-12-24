@@ -1,4 +1,4 @@
-// Admin dictionary catalogue: who may use each dictionary (guests included), trusted rendering, indexing status, a rescan
+// Admin dictionary catalogue: who may use each dictionary, trusted rendering, indexing status, a rescan
 // of the dictionary folder, and a link to try any dictionary (hidden ones included) in the search.
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { getAdminDicts, reindexDict, rescanDicts, updateAdminDict, type AdminDict, type UpdateAdminDictRequest } from "../api/app";
@@ -117,18 +117,6 @@ export function AdminDicts() {
                   />
                   <span>{t("admin.trusted")}</span>
                 </label>
-                {d.visibility === "global" && (
-                  <label class="check" title={t("admin.guestAccessHint")}>
-                    <input
-                      type="checkbox"
-                      checked={d.guestAccess}
-                      onChange={(e) => {
-                        change(d, { guestAccess: e.currentTarget.checked });
-                      }}
-                    />
-                    <span>{t("admin.guestAccess")}</span>
-                  </label>
-                )}
                 {d.available && d.wudictId && (
                   <a
                     href={`/?dict=${d.wudictId}`}

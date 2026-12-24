@@ -94,9 +94,6 @@ Architecture rules:
 8. **PXDict accounts are the only login layer.** Authentication goes through Better Auth; do not
    hand-roll password hashing, sessions or OAuth flows, and do not add an outer login layer (Cloudflare
    Access, basic auth) without an ADR.
-9. **Guests may only look words up**, and only in `global` dictionaries an admin opened with `guest_access`
-   (off by default). Every other route and dictionary needs a session
-   ([ADR 0011](adr/0011-guest-access.md)).
 
 ## 3. Repository layout
 

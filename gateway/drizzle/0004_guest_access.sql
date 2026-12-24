@@ -1,1 +1,0 @@
-ALTER TABLE `dictionaries` ADD `guest_access` integer DEFAULT false NOT NULL;

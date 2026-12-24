@@ -31,11 +31,9 @@ export interface LoginProps {
   callbackError: string | null;
   /** Called once a session exists; the app reloads /app-api/me. */
   onSignedIn: () => Promise<void>;
-  /** Opens the search without signing in; set when some dictionaries are public. */
-  onGuest?: () => void;
 }
 
-export function Login({ next, callbackError, onSignedIn, onGuest }: LoginProps) {
+export function Login({ next, callbackError, onSignedIn }: LoginProps) {
   const [methods, setMethods] = useState<AuthMethods | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("sign-in");
@@ -222,11 +220,6 @@ export function Login({ next, callbackError, onSignedIn, onGuest }: LoginProps) 
             {canRegister && (
               <button type="button" class="link" onClick={() => { go("register"); }}>
                 {t("login.createAccount")}
-              </button>
-            )}
-            {onGuest && (
-              <button type="button" class="link" onClick={onGuest}>
-                {t("login.asGuest")}
               </button>
             )}
           </nav>
