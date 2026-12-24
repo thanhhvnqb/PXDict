@@ -9,6 +9,7 @@ source scripts/wudict-bin.sh
 set -m
 data=
 groups=()
+# shellcheck disable=SC2329  # Called by the EXIT trap below.
 cleanup() {
   trap '' INT TERM
   local pid i
