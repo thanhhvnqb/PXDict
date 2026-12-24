@@ -16,14 +16,14 @@
     "auth:schema": "node scripts/gen-auth-schema.mjs"
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.30",
-    "@hono/node-server": "^2.1.11",
+    "@better-auth/passkey": "1.7.31",
+    "@hono/node-server": "^2.1.13",
     "@pxdict/shared": "*",
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.31",
     "better-sqlite3": "^13.2.0",
     "drizzle-orm": "^0.45.4",
-    "hono": "^5.0.1",
-    "nodemailer": "^10.6.6",
+    "hono": "^5.0.3",
+    "nodemailer": "^10.6.8",
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"
   },
@@ -33,6 +33,6 @@
     "@types/yauzl": "^3.4.0",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
