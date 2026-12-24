@@ -25,6 +25,8 @@ export const AdminDict = z.object({
   /** Owner of a private dictionary. */
   owner: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
   trustedRender: z.boolean(),
+  /** Anyone may search it without signing in (only with visibility "global"). */
+  guestAccess: z.boolean(),
   /** wuDict lists it right now. */
   available: z.boolean(),
   /** wuDict's current id; admins can try any available dictionary with /?dict=<wudictId>. */
@@ -49,6 +51,8 @@ export const UpdateAdminDictRequest = z
     /** Required with visibility "private" unless the dictionary already has an owner. */
     ownerUserId: z.string().min(1).max(200),
     trustedRender: z.boolean(),
+    /** Needs visibility "global"; any other visibility turns it off. */
+    guestAccess: z.boolean(),
   })
   .partial();
 export type UpdateAdminDictRequest = z.infer<typeof UpdateAdminDictRequest>;

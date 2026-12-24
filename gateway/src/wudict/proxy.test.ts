@@ -1,5 +1,7 @@
 import { ErrorBody } from "@pxdict/shared";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { auditLog, dictionaries, searchHistory, session as sessionTable } from "../db/schema";
 import { harness, ndjsonLines } from "../test/harness";
 
 const browserHeaders = {
@@ -249,5 +251,107 @@ describe("signed resource URLs (/r/)", () => {
       const res = await h.app.request(bad);
       expect(res.status, bad).toBe(404);
     }
+  });
+});
+
+describe("guests (no session)", () => {
+  const A = "aaaaaaaaaaaa";
+  const B = "bbbbbbbbbbbb";
+
+  /** A harness whose dictionary A was opened to guests by an admin, through the API. */
+  async function withPublicDict() {
+    const h = harness();
+    const { client: admin } = await h.signedIn({ email: "root@example.com", role: "admin" });
+    await admin.request("/app-api/admin/dicts"); // syncs the catalogue
+    const idOf = (wudictId: string) =>
+      h.db.select().from(dictionaries).where(eq(dictionaries.wudictId, wudictId)).get()?.id ?? "";
+    const patch = (id: string, change: unknown) =>
+      admin.request(`/app-api/admin/dicts/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(change),
+      });
+    const opened = await patch(idOf(A), { guestAccess: true });
+    expect(opened.status).toBe(200);
+    expect(await opened.json()).toMatchObject({ guestAccess: true, visibility: "global" });
+    h.fake.requests.length = 0;
+    return { ...h, idOf, patch, guest: h.client("203.0.113.7") };
+  }
+
+  it("see and search only the dictionaries opened to them", async () => {
+    const { guest, upstream, db } = await withPublicDict();
+    const listed = (await ndjsonLines(await guest.request("/api/dicts"))).filter((l) => l.t === "dict");
+    expect(listed.map((l) => (l.dict as { id: string }).id)).toEqual([A]);
+
+    const res = await guest.request("/api/search?q=cat");
+    expect(res.status).toBe(200);
+    expect((await ndjsonLines(res)).filter((l) => l.t === "hit").map((l) => l.dict)).toEqual([A]);
+    await guest.request(`/api/search?q=cat&dict=${B},${A}`);
+    expect((await guest.request("/api/suggest?q=ca")).status).toBe(200);
+    for (const path of ["/api/search", "/api/suggest"]) {
+      for (const r of upstream(path)) expect(r.url.searchParams.get("dict")).toBe(A);
+    }
+    expect(upstream("/api/search")).toHaveLength(2);
+
+    // Naming only a private one asks wuDict nothing.
+    expect(await ndjsonLines(await guest.request(`/api/search?q=cat&dict=${B}`))).toEqual([{ t: "begin", slots: [] }, { t: "end" }]);
+    expect(upstream("/api/search")).toHaveLength(2);
+    expect((await guest.request(`/res/${A}/img/cat.png`)).status).toBe(200);
+    expect((await guest.request(`/res/${B}/img/cat.png`)).status).toBe(404);
+    expect(db.select().from(searchHistory).all()).toEqual([]);
+  });
+
+  it("get no access to personal or admin routes", async () => {
+    const { guest } = await withPublicDict();
+    for (const url of ["/app-api/me", "/app-api/me/history", "/app-api/me/favorites", "/app-api/me/dicts", "/app-api/proposals/limits", "/app-api/admin/dicts"]) {
+      expect((await guest.request(url)).status, url).toBe(401);
+    }
+  });
+
+  it("lose access at once, signed resources included, when the admin closes the dictionary", async () => {
+    const { app, guest, patch, idOf } = await withPublicDict();
+    const body = await (await guest.request("/api/search?q=cat")).text();
+    const url = /\/r\/[^/"\\]+\/aaaaaaaaaaaa\/img\/cat\.png/.exec(body)?.[0] ?? "";
+    expect((await app.request(url)).status).toBe(200);
+    await patch(idOf(A), { guestAccess: false });
+    expect((await app.request(url)).status).toBe(404);
+    expect((await guest.request("/api/search?q=cat")).status).toBe(401);
+  });
+
+  it("need a global dictionary; hiding it withdraws guest access for good", async () => {
+    const { guest, patch, idOf, db } = await withPublicDict();
+    expect((await patch(idOf(B), { visibility: "hidden", guestAccess: true })).status).toBe(400);
+    expect(await (await patch(idOf(A), { visibility: "hidden" })).json()).toMatchObject({ guestAccess: false });
+    expect((await guest.request("/api/dicts")).status).toBe(401);
+    expect(await (await patch(idOf(A), { visibility: "global" })).json()).toMatchObject({ guestAccess: false });
+    expect((await guest.request("/api/dicts")).status).toBe(401);
+    const audited = db.select().from(auditLog).where(eq(auditLog.action, "dict.update")).all();
+    expect(audited[0]?.detailsJson).toMatchObject({ before: { guestAccess: false }, change: { guestAccess: true } });
+  });
+
+  it("are rate limited per address; signed-in users are not", async () => {
+    const { guest, client, request } = await withPublicDict();
+    for (let i = 0; i < 240; i++) expect((await guest.request(`/api/search?q=cat&dict=${B}`)).status).toBe(200);
+    const limited = await guest.request("/api/search?q=cat");
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await client("198.51.100.1").request("/api/search?q=cat")).status).toBe(200);
+    expect((await request("/api/search?q=cat")).status).toBe(200);
+  });
+
+  it("an ended session answers 401 once, then the browser is a guest", async () => {
+    const h = await withPublicDict();
+    const { user, client } = await h.signedIn({ email: "ann@example.com" });
+    expect((await ndjsonLines(await client.request("/api/dicts"))).filter((l) => l.t === "dict")).toHaveLength(2);
+    h.db.delete(sessionTable).where(eq(sessionTable.userId, user.id)).run();
+    client.cookies.delete("pxdict.session_data");
+    expect((await client.request("/api/dicts")).status).toBe(401);
+    expect((await ndjsonLines(await client.request("/api/dicts"))).filter((l) => l.t === "dict")).toHaveLength(1);
+  });
+
+  it("a cookie signed with another secret is a guest, not an endless 401", async () => {
+    const { guest } = await withPublicDict();
+    guest.cookies.set("pxdict.session_token", "abc.forged");
+    expect((await guest.request("/api/dicts")).status).toBe(200);
   });
 });

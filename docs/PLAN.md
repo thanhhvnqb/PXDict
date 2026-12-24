@@ -73,6 +73,7 @@ dictionaries(id PRIMARY KEY,           -- PXDict's own stable id (also the folde
              visibility CHECK(visibility IN ('global','private','hidden')),
              owner_user_id NULL,       -- for visibility='private'
              trusted_render BOOLEAN,   -- allows style-A rendering
+             guest_access BOOLEAN,     -- searchable without an account, if global (ADR 0011)
              source_path, source_bytes, index_bytes, media_packed BOOLEAN, source_deleted_at,
              proposal_id NULL, created_at, updated_at)
 user_dicts(user_id, dict_id, enabled, position, is_new, created_at, PRIMARY KEY(user_id, dict_id))
@@ -112,12 +113,13 @@ audit_log(id, actor_user_id, action, target_type, target_id, details_json, bytes
 | Proposals ([ADR 0008](adr/0008-dictionary-proposals.md)) | `GET /proposals/limits`, `POST /proposals` (metadata + file list), `PUT /proposals/{id}/files/{index}` (chunk, `Upload-Offset`), `POST /proposals/{id}/submit`, `GET /proposals/{id}`, `DELETE /proposals/{id}` (while uploading or pending), `GET /me/proposals`, `POST /me/proposals/seen` | user |
 | Admin: users | Better Auth `admin` plugin endpoints (list, create, set role, ban/unban, revoke sessions, set password, impersonate, remove) + PXDict `GET/POST/DELETE /admin/invites` | admin |
 | Admin: proposals | `GET /admin/proposals`, `GET /admin/proposals/{id}`, `POST .../{id}/approve {scope, dict_id, trusted_render}`, `POST .../{id}/reject {note}` | admin |
-| Admin: dictionaries | `GET /admin/dicts`, `PATCH /admin/dicts/{id}` (visibility, owner, trusted_render, title), `POST /admin/dicts/rescan`, `GET /admin/dicts/{id}/index-status`, `POST /admin/dicts/{id}/index` (retry) | admin |
+| Admin: dictionaries | `GET /admin/dicts`, `PATCH /admin/dicts/{id}` (visibility, owner, trusted_render, guest_access, title), `POST /admin/dicts/rescan`, `GET /admin/dicts/{id}/index-status`, `POST /admin/dicts/{id}/index` (retry) | admin |
 | Admin: storage | `GET /admin/storage` (overview), `POST /admin/storage/plan` (dry-run → items + bytes + `plan_id`), `POST /admin/storage/execute {plan_id}` | admin |
 | Admin: misc | `GET /admin/audit?cursor=&limit=&action=` (Phase 7), `GET /admin/system` (wuDict version, RAM, disk; not built yet) | admin |
 | System | `GET /healthz` (gateway + wuDict) | public |
 
-Proxying to wuDict (after the session check):
+Proxying to wuDict (after the session check; guests get only dictionaries with `guest_access`,
+[ADR 0011](adr/0011-guest-access.md)):
 
 | Path | Gateway behaviour |
 |---|---|
@@ -409,6 +411,7 @@ command (the copied index is reused, not rebuilt). The admin password reset alre
 - [x] Full security review: Better Auth configuration (origins, cookies, account linking, rate limits), CSRF/origin checks, path traversal in upload/delete, SSRF via `source_url` (never auto-fetch URLs), headers, iframe CSP.
 - [x] Light load test: 10–20 concurrent users on a 1 GB VPS; compare p95 of `/api/search` through the gateway vs. direct wuDict.
 - [x] Structured JSON logs, optional Prometheus `/metrics` (admin or ~~loopback~~ token only, [ADR 0010](adr/0010-metrics-access.md)).
+- [x] Guest lookups in dictionaries an admin opens; sessions survive proxy-only use and server errors ([ADR 0011](adr/0011-guest-access.md)).
 - [ ] Accessibility (keyboard, screen readers, contrast), PWA performance (Lighthouse ≥ 90).
 - [ ] Complete the "verify in production" checklist from original §12.
 - [ ] (Out of current scope, recorded as ideas) full offline lookups via OPFS + js-mdict; propose an official image upstream to wuDict / PikaPods.
