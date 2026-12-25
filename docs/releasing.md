@@ -5,15 +5,17 @@ PXDict publishes one multi-arch image (`linux/amd64`, `linux/arm64`) to
 
 ## Image tags
 
-| Tag | Built when | wuDict | Use it for |
+| Tag | Published when | wuDict | Use it for |
 |---|---|---|---|
-| `latest` | push to `main`, daily schedule, manual run on `main` | newest stable tag | self-hosted auto-update (Phase 9) |
-| `wudict-<tag>` | same | that tag | pinning a wuDict version |
-| `wudict-<tag>-<sha>` | same | that tag | one exact build, for rollbacks |
-| `X.Y.Z`, `X.Y` | push of a `vX.Y.Z` git tag | the tag in `WUDICT_VERSION` at that commit | pinning a PXDict release |
+| `latest` | a release (`vX.Y.Z` tag), or the daily wuDict update of the newest release | the release's | production auto-update |
+| `X.Y.Z`, `X.Y` | a release | the release's | pinning a PXDict release |
+| `X.Y.Z-wudict-<tag>` | a release, or the daily wuDict update of that release | that tag | one exact production build, for rollbacks |
+| `sha-<sha12>` | push to `main`, daily schedule, manual run on `main` | newest stable tag | the dev server; the image a release promotes |
+| `wudict-<tag>`, `wudict-<tag>-<sha>` | same as `sha-<sha12>`, any wuDict | that tag | pinning a wuDict version, one exact build |
 
-`latest` only moves when the image was built with the **newest** stable wuDict tag. A manual run with an
-older wuDict tag publishes only the `wudict-*` tags. Release builds never move `latest`.
+A merge to `main` never moves `latest`, so it never reaches production
+([ADR 0011](adr/0011-releases-promote-the-dev-image.md)). `sha-<sha12>` is only published with the
+**newest** stable wuDict tag; a manual run with an older tag publishes only the `wudict-*` tags.
 
 Every image has the OCI labels `org.opencontainers.image.{source,revision,version,licenses}`
 (`GPL-3.0-or-later`) and `io.github.wudict.{version,source}`, which point to the exact wuDict source
@@ -22,9 +24,17 @@ that is bundled (GPL §6).
 ## Automatic wuDict updates
 
 Every day the workflow runs [`scripts/latest-wudict.sh`](../scripts/latest-wudict.sh), which prints the
-newest `vX.Y.Z` tag of `wuweidict/wudict` and ignores `-alpha`, `-beta` and `-rc` tags. If
-`wudict-<tag>-<sha>` already exists for the current `main` commit, nothing happens. Otherwise the build
-job runs these checks in order and stops at the first failure:
+newest `vX.Y.Z` tag of `wuweidict/wudict` and ignores `-alpha`, `-beta` and `-rc` tags. It then builds
+up to two images:
+
+- **`main` for the dev server:** skipped when `wudict-<tag>-<sha>` already exists for the current
+  `main` commit; otherwise published as `sha-<sha12>` and `wudict-*`.
+- **The newest release for production:** skipped when `X.Y.Z-wudict-<tag>` already exists; otherwise
+  the release's commit is rebuilt with the new wuDict and published as `X.Y.Z-wudict-<tag>` and
+  `latest`. Only the wuDict changes: unreleased `main` commits never ship this way. Before the first
+  release nothing happens here.
+
+Each build runs these checks in order and stops at the first failure:
 
 1. **API check:** it generates `shared/src/wudict.schema.d.ts` from the new tag's `openapi.yaml`, then
    runs `npm run typecheck`.
@@ -40,31 +50,39 @@ job runs these checks in order and stops at the first failure:
 If any check fails, nothing is pushed, `latest` stays on the previous image, and the failed run shows
 in the Actions tab. Then fix PXDict for the new wuDict (usually in `gateway/src/wudict/`), and pin
 the new tag: update `WUDICT_VERSION` and the `ARG WUDICT_VERSION=` defaults in the `Dockerfile`
-(CI checks that they match), run `npm run gen:api`, and commit everything together.
+(CI checks that they match), run `npm run gen:api`, and commit everything together. The fix reaches
+production with the next release.
 
-The scheduled build does **not** change `WUDICT_VERSION`. The pin is what the PR CI, `scripts/dev.sh`
-and release builds use. Raise it through a normal PR.
+The scheduled build does **not** change `WUDICT_VERSION`. The pin is what the PR CI and
+`scripts/dev.sh` use. Raise it through a normal PR.
 
 Manual run: **Actions → Build image → Run workflow**. You can choose a wuDict tag (including a
-pre-release, which never becomes `latest`) and tick *force* to rebuild an existing image. Runs on
-branches other than `main` build and test but never push.
+pre-release, which never becomes `sha-<sha12>` or `latest`) and tick *force* to rebuild an existing
+image. Runs on branches other than `main` build and test but never push.
 
 ## Releasing PXDict
 
-PXDict uses semantic versioning, separately from wuDict.
+PXDict uses semantic versioning, separately from wuDict. A release ships the exact image that was
+checked on the dev server: nothing is rebuilt
+([ADR 0011](adr/0011-releases-promote-the-dev-image.md)).
 
-1. On a release branch, move the `Unreleased` entries in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD`,
-   then merge the PR.
-2. Tag the merge commit on `main` and push the tag:
+1. Check the dev server. Note the commit it runs: `/healthz` reports `sha-<sha12>`.
+2. Tag that commit and push the tag. It must be a `main` commit with a published `sha-<sha12>` image
+   (a commit that changed no image path has none; tag the one the dev server runs):
 
    ```bash
    git fetch origin main
-   git tag -a vX.Y.Z origin/main -m "PXDict vX.Y.Z"
+   git tag -a vX.Y.Z <sha12> -m "PXDict vX.Y.Z"
    git push origin vX.Y.Z
    ```
 
-3. The workflow checks that the `## [X.Y.Z]` section exists, runs the same checks with the pinned
-   wuDict, and pushes `:X.Y.Z` and `:X.Y`. `/healthz` reports `X.Y.Z` as the version.
+3. The workflow promotes `sha-<sha12>` by digest to `:X.Y.Z`, `:X.Y` and `:latest` (and
+   `:X.Y.Z-wudict-<tag>` when it carries the newest wuDict). Production pulls `:latest` with its
+   daily timer. The app keeps reporting `sha-<sha12>` as its version: the version is compiled into
+   the image.
+4. Write the release notes in a GitHub release for the tag, from the `Unreleased` entries of
+   `CHANGELOG.md`, then move those entries under `## [X.Y.Z] - YYYY-MM-DD` in a normal PR (the
+   changelog is no image path, so this builds nothing).
 
 ## One-time repository setup
 
