@@ -83,6 +83,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: shellcheck
         run: shellcheck scripts/*.sh scripts/spike/*.sh docker/entrypoint.sh
+      - name: dev-deploy.sh (offline, stub docker)
+        run: bash scripts/tests/dev-deploy.sh
       - name: Dockerfile default wuDict version equals WUDICT_VERSION
         run: |
           want="$(tr -d '[:space:]' < WUDICT_VERSION)"

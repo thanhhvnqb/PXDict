@@ -5,6 +5,7 @@
 | `dev.sh` | 1 | Run wuDict + gateway (`tsx watch`) + Vite locally (see its header for options) |
 | `smoke-test.sh` | 2 | Smoke-test a built image: PWA, `/healthz`, 404 for non-allowlisted wuDict routes, loopback-only wuDict, a lookup through the gateway |
 | `dev-deploy-check.sh` | 9 | Check dev container health, confinement, isolation, tunnel registration and public HTTPS. Use `--local` for app-only checks without tunnel credentials. |
+| `dev-deploy.sh` | 9 | Deploy a `main` commit's GHCR image (`sha-<sha12>`, pinned by digest) to `~/pxdict-dev`, then run the dev check; iterfex runs it after a merge ([operations.md](../docs/operations.md#automatic-dev-deploy)) |
 | `latest-wudict.sh` | 8 | Print the newest stable wuDict tag (`vX.Y.Z`, pre-releases ignored; used by `build-image.yml`) |
 | `setup-swap.sh` | 9 | Enable a swap file and swap-friendly sysctls on the host (root) |
 | `server-update.sh` | 9 | Pull the image, back up if asked, recreate and wait until healthy (self-hosted, systemd timer) |
