@@ -151,7 +151,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   promote:
-    name: Promote the dev-tested image (${{ needs.resolve.outputs.promote }})
+    # A static name: a skipped job shows its name unevaluated.
+    name: Promote the dev-tested image
     needs: resolve
     if: needs.resolve.outputs.promote != ''
     runs-on: ubuntu-latest

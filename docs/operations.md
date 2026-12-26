@@ -36,7 +36,7 @@ Paths below assume the install folder `/opt/pxdict`:
 - [Backups](#backups) · [Restoring a backup](#restoring-a-backup)
 - [Health and logs](#health-and-logs) · [Metrics](#metrics)
 - [Load testing](#load-testing)
-- [Development deployment](#development-deployment)
+- [Development deployment](#development-deployment) · [Automatic dev deploy](#automatic-dev-deploy)
 - [Verify in production](#verify-in-production)
 
 ## First install
@@ -546,6 +546,32 @@ and prevents privilege gains with `no-new-privileges`. The read-only root filesy
 temporary writes only in bounded `/tmp` mounts and persistent writes only in the app's `/data`
 mount. The services use private namespaces and Docker's default security profiles, publish no host
 ports, and have no Docker socket mount. Memory and PID limits bound their resource usage.
+
+### Automatic dev deploy
+
+After a change merges into `main`, iterfex runs `scripts/dev-deploy.sh` from a checkout of the
+merge commit (`dev_deploy` in iterfex's project config; it sets `ITERFEX_COMMIT`). To deploy a
+commit by hand, run the same script from an up-to-date checkout of `main`:
+
+```bash
+git fetch origin && scripts/dev-deploy.sh origin/main
+```
+
+- If the commit changed no path that builds an image (`on.push.paths` in `build-image.yml`), it
+  has no image: the script exits 0 and dev keeps its current image.
+- Otherwise it waits up to 25 minutes for `ghcr.io/<owner>/pxdict:sha-<sha12>`. The
+  [Build image](releasing.md) workflow publishes that tag only after every check passed. If the run
+  failed, the script fails without changing dev.
+- It pulls the image by digest and sets `PXDICT_IMAGE=<image>:sha-<sha12>@<digest>` in
+  `~/pxdict-dev/.env`, so a later rebuild of the same tag (the daily run with a newer wuDict) does
+  not change dev behind your back. Then it runs `docker compose up -d --wait` and
+  `~/pxdict-dev/dev-deploy-check.sh`, retried while a recreated tunnel reconnects.
+- No rollback is automatic. The log names the previous `PXDICT_IMAGE`. To roll back, set that value
+  in `~/pxdict-dev/.env` and run `docker compose up -d` in `~/pxdict-dev`.
+
+It needs `git`, Docker with the buildx and Compose plugins, `jq` and `flock` (util-linux), no
+sudo, and no registry login (the package is public). One deploy runs at a time
+(`~/pxdict-dev/.dev-deploy.lock`). Settings for hand runs are in the script's `--help`.
 
 ## Verify in production
 
