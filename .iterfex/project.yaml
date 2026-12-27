@@ -1,9 +1,29 @@
 # iterfex project configuration. The engine reads this file from the base branch commit,
 # never from a worktree: commit changes to main before they take effect.
 config_schema_version: 1
-requires_iterfex: "26.1.4"
+requires_iterfex: "26.1.6"
 base_branch: "main"
 merge_mode: no-ff                 # no-ff | ff-only | squash
+
+# Milestone V (iterfex 26.1.6): a clean task goes to a pull request; the engine merges it
+# itself once these CI jobs (.github/workflows/ci.yml) pass. A failed check goes back to the
+# implementer (ci_fix_rounds). GitHub requires no check on main, so this list is the gate:
+# keep it in step with the job names.
+merge:
+  mode: pr
+  auto:
+    ci_timeout: 3600
+    ci_fix_rounds: 2
+    required_checks:
+      - "TypeScript (shared, gateway, PWA)"
+      - "Contract tests (real wuDict)"
+      - "Shell scripts and pins"
+      - "Image build + smoke test"
+# Each merge goes to the dev server (docs/operations.md "Automatic dev deploy"); the script
+# waits up to 1500 s for the commit's image, inside the default 1800 s timeout.
+dev_deploy:
+  command: "scripts/dev-deploy.sh"
+  url: "https://pxdict-dev.pservix.com"
 
 # Engine-run commands (shell syntax). Setup runs once per task before the baseline test run,
 # with network; the test command decides whether an implementation passes.
