@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+- Saved word note and Remove buttons now name their word to screen readers, and name the dictionary when the word is saved more than once.
+
 ### Changed
 - A merge to `main` no longer reaches production: `build-image.yml` publishes `sha-<sha12>` for the dev
   server, and only a release (`vX.Y.Z` tag, which promotes the tested `sha-<sha12>` image by digest)
