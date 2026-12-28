@@ -53,6 +53,8 @@ export function Favorites() {
   const shown = list?.filter(
     (f) => !needle || f.headword.toLowerCase().includes(needle) || (f.note ?? "").toLowerCase().includes(needle),
   );
+  const headwordCounts = new Map<string, number>();
+  for (const f of list ?? []) headwordCounts.set(f.headword.toLowerCase(), (headwordCounts.get(f.headword.toLowerCase()) ?? 0) + 1);
 
   return (
     <main>
@@ -80,6 +82,7 @@ export function Favorites() {
           <FavoriteItem
             key={`${f.dictId}\n${f.headword}`}
             f={f}
+            repeated={(headwordCounts.get(f.headword.toLowerCase()) ?? 0) > 1}
             href={searchPath(f.headword, getDefaultMode(), wudictIds.get(f.dictId))}
             onRemove={() => {
               remove(f);
@@ -105,15 +108,23 @@ export function Favorites() {
 
 interface FavoriteItemProps {
   f: Favorite;
+  repeated: boolean;
   href: string;
   onRemove: () => void;
   onSaveNote: (note: string) => Promise<void>;
 }
 
-function FavoriteItem({ f, href, onRemove, onSaveNote }: FavoriteItemProps) {
+function FavoriteItem({ f, href, repeated, onRemove, onSaveNote }: FavoriteItemProps) {
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState(f.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const dictTitle = f.dictTitle ?? t("favorites.unavailable");
+  const noteLabel = repeated
+    ? t(f.note ? "favorites.editNoteForIn" : "favorites.addNoteToIn", { word: f.headword, dict: dictTitle })
+    : t(f.note ? "favorites.editNoteFor" : "favorites.addNoteTo", { word: f.headword });
+  const removeLabel = repeated
+    ? t("favorites.removeWordIn", { word: f.headword, dict: dictTitle })
+    : t("favorites.removeWord", { word: f.headword });
   return (
     <li class="card favorite">
       <div class="row">
@@ -127,7 +138,7 @@ function FavoriteItem({ f, href, onRemove, onSaveNote }: FavoriteItemProps) {
         >
           {f.headword}
         </a>
-        <span class="muted small">{f.dictTitle ?? t("favorites.unavailable")}</span>
+        <span class="muted small">{dictTitle}</span>
       </div>
       {editing ? (
         <form
@@ -181,13 +192,14 @@ function FavoriteItem({ f, href, onRemove, onSaveNote }: FavoriteItemProps) {
           <button
             type="button"
             class="link"
+            aria-label={noteLabel}
             onClick={() => {
               setEditing(true);
             }}
           >
             {t(f.note ? "favorites.editNote" : "favorites.addNote")}
           </button>
-          <button type="button" class="link danger" onClick={onRemove}>
+          <button type="button" class="link danger" aria-label={removeLabel} onClick={onRemove}>
             {t("favorites.remove")}
           </button>
         </div>
