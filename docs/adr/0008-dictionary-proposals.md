@@ -78,3 +78,15 @@ in a staging directory would be thrown away after the move.
   names of hidden ones they try.
 - Phase 7's storage administration can reuse `safe-path.ts`, the recorded `index_bytes`, and the
   proposal folders' known layout.
+
+## 2027-01-01 — Admin uploads
+
+*Admin → Dictionaries → Upload a dictionary* runs the same proposal creation, chunk upload,
+quarantine checks and approval steps as *Propose*. The PWA requests approval immediately after
+a clean check, with trusted rendering off and the selected scope (everyone by default).
+Warnings pause approval until the admin explicitly chooses *Add anyway*. Leaving before approval
+leaves the checked files pending for review.
+
+The gateway records the approval as `proposal.approve`. When the approving admin is also the
+proposer, the gateway marks the decision seen immediately and sends no approval notice. Other
+proposers still receive the notice.

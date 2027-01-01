@@ -1,22 +1,28 @@
 // Admin dictionary catalogue: who may use each dictionary, trusted rendering, indexing status, a rescan
 // of the dictionary folder, and a link to try any dictionary (hidden ones included) in the search.
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { getAdminDicts, reindexDict, rescanDicts, updateAdminDict, type AdminDict, type UpdateAdminDictRequest } from "../api/app";
 import { t } from "../i18n";
 import { errorMessage } from "../lib/errors";
 import { navigate } from "../lib/router";
+import { AdminUpload, type UploadStage } from "./AdminUpload";
 import { AdminNav } from "./AdminNav";
 import { indexText } from "./AdminProposals";
 import { Notice } from "./Field";
 
-export function AdminDicts() {
+export function AdminDicts({ uploadOpen }: { uploadOpen: boolean }) {
+  const [stage, setStage] = useState<UploadStage>("form");
+  const uploadButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(uploadOpen);
   const [dicts, setDicts] = useState<AdminDict[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback((signal?: AbortSignal) => {
-    getAdminDicts(signal).then(setDicts, (err: unknown) => {
+    getAdminDicts(signal).then((list) => {
+      if (!signal?.aborted) setDicts(list);
+    }, (err: unknown) => {
       if (!signal?.aborted) setError(errorMessage(err));
     });
   }, []);
@@ -28,6 +34,17 @@ export function AdminDicts() {
       ctrl.abort();
     };
   }, [load]);
+
+  useLayoutEffect(() => {
+    const closed = wasOpen.current && !uploadOpen;
+    wasOpen.current = uploadOpen;
+    if (!closed) return;
+    setStage("form");
+    uploadButton.current?.focus();
+    load();
+  }, [uploadOpen, load]);
+
+  const close = () => { navigate("/admin/dicts", true); };
 
   // Refresh while something is being indexed.
   const indexing = dicts?.some((d) => d.index.state === "running") ?? false;
@@ -69,13 +86,46 @@ export function AdminDicts() {
     );
   };
 
+  const rescanButton = (
+    <button type="button" class="btn btn-secondary" disabled={busy} onClick={rescan}>
+      {t("admin.rescan")}
+    </button>
+  );
+
   return (
     <main>
       <AdminNav current="dicts" />
       <h2>{t("admin.dicts")}</h2>
-      <button type="button" class="btn btn-secondary" disabled={busy} onClick={rescan}>
-        {t("admin.rescan")}
-      </button>
+      {(!uploadOpen || stage !== "review") && (
+        <div class="row">
+          <button
+            ref={uploadButton}
+            type="button"
+            class="btn btn-secondary"
+            aria-expanded={uploadOpen}
+            disabled={uploadOpen && stage === "working"}
+            onClick={() => {
+              setInfo(null);
+              navigate("/admin/dicts?upload=1");
+            }}
+          >
+            {t("dicts.upload")}
+          </button>
+          {rescanButton}
+        </div>
+      )}
+      {uploadOpen && (
+        <AdminUpload
+          dicts={dicts ?? []}
+          onStage={setStage}
+          onClose={close}
+          onAdded={(title) => {
+            setInfo(t("admin.upload.added", { title }));
+            close();
+          }}
+        />
+      )}
+      {uploadOpen && stage === "review" && rescanButton}
       {error && <Notice kind="error">{error}</Notice>}
       {info && <Notice kind="info">{info}</Notice>}
       {dicts === null ? (

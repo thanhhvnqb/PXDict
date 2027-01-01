@@ -174,6 +174,28 @@ describe("per-user features", () => {
     });
   });
 
+  it.each([
+    ["user", false, "/proposals"],
+    ["user", true, "/proposals"],
+    ["admin", false, "/admin/dicts?upload=1"],
+    ["admin", true, "/admin/dicts?upload=1"],
+  ] as const)("links a %s to the upload screen with a filled list = %s", async (role, filled, path) => {
+    withMe({ user: { ...me.user, role } });
+    backend.on("GET", "/app-api/me/dicts", () => Response.json({ dicts: filled ? [dict("alpha", "Alpha")] : [] }));
+    backend.on("GET", "/app-api/admin/dicts", () => Response.json({ dicts: [] }));
+    backend.on("GET", "/app-api/me/proposals", () => Response.json({ proposals: [] }));
+    backend.on("GET", "/app-api/proposals/limits", () => Response.json({ maxUploadBytes: 500e6, extensions: [".mdx"], maxPendingProposals: 3 }));
+    const el = mount("/dictionaries");
+    await vi.waitFor(() => { expect(text()).toContain(filled ? "Alpha" : "No dictionaries are available yet."); });
+    const link = el.querySelector<HTMLAnchorElement>("main a.btn-secondary");
+    if (!link) throw new Error("Missing upload link");
+    expect(link.textContent).toBe("Upload a dictionary");
+    expect(link.getAttribute("href")).toBe(path);
+    link.click();
+    await vi.waitFor(() => { expect(el.querySelector("#f-files")).toBeTruthy(); });
+    expect(location.pathname + location.search).toBe(path);
+  });
+
   it("reorders and toggles dictionaries, saving each change", async () => {
     withMe();
     let list = [dict("alpha", "Alpha", { position: 0 }), dict("beta", "Beta", { position: 1, isNew: true })];

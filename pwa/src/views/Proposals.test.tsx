@@ -1,3 +1,6 @@
+/// <reference types="node" />
+// Use the File implementation that the test backend's Node Request can send.
+import { File } from "node:buffer";
 import { render } from "preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminProposal, Me, Proposal } from "../api/app";
@@ -63,6 +66,64 @@ afterEach(() => {
 });
 
 describe("proposals", () => {
+  it("shows both file notices and disables submission until the selection is valid", async () => {
+    withMe(me);
+    backend.on("GET", "/app-api/proposals/limits", () => Response.json({ ...limits, maxUploadBytes: 2 }));
+    backend.on("GET", "/app-api/me/proposals", () => Response.json({ proposals: [] }));
+    const el = mount("/proposals");
+    await shows("Up to 2 B");
+    const picker = el.querySelector<HTMLInputElement>("#f-files");
+    const button = el.querySelector<HTMLButtonElement>("button[type=submit]");
+    if (!picker || !button) throw new Error("Missing picker or submit button");
+    const pick = (name: string, content: string) => {
+      Object.defineProperty(picker, "files", { configurable: true, value: [new File([content], name)] });
+      picker.dispatchEvent(new Event("change"));
+    };
+    pick("bad.exe", "abc");
+    await shows("Not accepted: bad.exe");
+    expect(text()).toContain("These files are larger than 2 B.");
+    expect(button.disabled).toBe(true);
+    pick("good.MDX", "ab");
+    await shows("good.MDX · 2 B");
+    expect(button.disabled).toBe(true);
+    const title = el.querySelector<HTMLInputElement>("#f-title");
+    if (!title) throw new Error("Missing title");
+    title.value = "Good";
+    title.dispatchEvent(new Event("input"));
+    await vi.waitFor(() => { expect(button.disabled).toBe(false); });
+  });
+
+  it("resumes a matching selection at the stored offset and can withdraw a pending proposal", async () => {
+    withMe(me);
+    const p = proposal({ status: "uploading" });
+    p.files = p.files.map((file) => ({ ...file, received: 500 }));
+    const path = `/app-api/proposals/${p.id}`;
+    backend.on("GET", "/app-api/proposals/limits", () => Response.json(limits));
+    backend.on("GET", "/app-api/me/proposals", () => Response.json({ proposals: [p] }));
+    backend.on("PUT", path + "/files/0", () => Response.json({ received: 1500, complete: true }));
+    backend.on("POST", path + "/submit", () => {
+      p.status = "pending";
+      return Response.json(p);
+    });
+    backend.on("DELETE", path, () => {
+      p.status = "withdrawn";
+      return new Response(null, { status: 204 });
+    });
+    const el = mount("/proposals");
+    await shows("Continue the upload");
+    const picker = el.querySelector("li input[type=file]");
+    if (!picker) throw new Error("Missing resume picker");
+    Object.defineProperty(picker, "files", { value: [new File([new Uint8Array(1500)], "oxford.mdx")] });
+    picker.dispatchEvent(new Event("change"));
+    await shows("waiting for review");
+    expect(backend.requests.find((r) => r.method === "PUT")?.headers.get("Upload-Offset")).toBe("500");
+    vi.stubGlobal("confirm", () => true);
+    const withdraw = el.querySelector<HTMLButtonElement>("li button");
+    if (!withdraw) throw new Error("Missing withdraw button");
+    withdraw.click();
+    await shows("withdrawn");
+  });
+
   it("lists the user's proposals and acknowledges decisions", async () => {
     withMe({ ...me, proposalUpdates: [{ id: "b".repeat(24), title: "Rejected one", status: "rejected" }] });
     backend.on("GET", "/app-api/proposals/limits", () => Response.json(limits));
