@@ -1,18 +1,20 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
-async function signIn(page: Page) {
+// The browser locale is en in the test config; the account keeps no language, so the app follows it.
+// Tests never write the shared account's language, because smoke.spec.ts signs in to the same account.
+async function signIn(page: Page, lang: "en" | "vi" = "en") {
+  const labels = lang === "vi"
+    ? { user: "Email hoặc tên đăng nhập", password: "Mật khẩu", submit: "Đăng nhập" }
+    : { user: "Email or username", password: "Password", submit: "Sign in" };
   // Give each browser attempt a separate rate-limit bucket, including on reruns.
   const address = randomBytes(14).toString("hex").match(/.{4}/g) ?? [];
   await page.setExtraHTTPHeaders({ "x-pxdict-test-ip": ["fd00", ...address].join(":") });
   await page.goto("/");
-  await page.getByLabel("Email or username").fill("e2eadmin");
-  await page.getByLabel("Password", { exact: true }).fill("PXDict-e2e-only-4173");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel(labels.user).fill("e2eadmin");
+  await page.getByLabel(labels.password, { exact: true }).fill("PXDict-e2e-only-4173");
+  await page.getByRole("button", { name: labels.submit, exact: true }).click();
   await expect(page.getByRole("link", { name: "e2eadmin", exact: true })).toBeVisible();
-  // The language is stored on the account, so earlier tests may have left it in Vietnamese.
-  await page.goto("/account");
-  await page.getByRole("combobox", { name: /^(Language|Ngôn ngữ)/ }).selectOption("en");
 }
 
 async function openUploadForm(page: Page) {
@@ -60,12 +62,18 @@ test("Warned upload waits for a decision before it is added", async ({ page }) =
   await expect(page.getByRole("button", { name: "Add anyway", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Discard the files", exact: true })).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("warned.png"), fullPage: true });
+  // Discard deletes the uploaded files, so the proposal does not stay pending and count towards the quota.
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.getByRole("button", { name: "Discard the files", exact: true }).click();
+  await expect(page).toHaveURL(/\/admin\/dicts$/);
+  await expect(page.getByText("Read the warnings first.")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Upload a dictionary", exact: true })).toBeEnabled();
 });
 
 test("Id of a listed dictionary is flagged before any upload", async ({ page }) => {
   await signIn(page);
-  const listed = await (await page.request.get("/app-api/admin/dicts")).json();
-  const id = listed.dicts[0]?.id as string | undefined;
+  const listed = (await (await page.request.get("/app-api/admin/dicts")).json()) as { dicts: { id: string }[] };
+  const id = listed.dicts[0]?.id;
   test.skip(!id, "the test data has no dictionary to reuse an id from");
   await openUploadForm(page);
   await page.getByLabel("Dictionary id").fill(id ?? "");
@@ -75,14 +83,15 @@ test("Id of a listed dictionary is flagged before any upload", async ({ page }) 
 });
 
 test.describe("Vietnamese interface", () => {
+  // The browser asks for Vietnamese; with no saved account language the app follows it.
+  test.use({ locale: "vi-VN" });
   test("Dictionaries page and upload form are in Vietnamese", async ({ page }) => {
-    await signIn(page);
-    await page.goto("/account");
-    await page.getByRole("combobox", { name: /^(Language|Ngôn ngữ)/ }).selectOption("vi");
-    await page.getByRole("link", { name: /Từ điển|Dictionaries/ }).first().click();
+    await signIn(page, "vi");
+    await page.goto("/dictionaries");
     await expect(page.getByRole("link", { name: "Tải từ điển lên", exact: true })).toBeVisible();
     await page.getByRole("link", { name: "Tải từ điển lên", exact: true }).click();
     await expect(page.getByRole("button", { name: "Tải lên và thêm", exact: true })).toBeVisible();
     await expect(page.getByText("Từ điển được ẩn cho đến khi lập chỉ mục xong.")).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath("upload-form-vi.png"), fullPage: true });
   });
 });
