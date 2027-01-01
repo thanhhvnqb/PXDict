@@ -203,11 +203,23 @@ A social account is linked to an existing PXDict user only when the provider rep
 
 ## Adding dictionaries
 
-Three ways, all ending in the same catalogue:
+Four ways, all ending in the same catalogue:
 
 1. **Proposals** (any user): *Propose* in the PWA → an admin reviews under *Admin → Proposals*. Approval
    moves the files into `data/dictionaries/`, indexes them and publishes them.
-2. **rsync** (admin, any size): copy a dictionary into its own folder, then let the gateway find it:
+2. **Admin upload** (admin): choose *Admin → Dictionaries → Upload a dictionary*, pick the files,
+   set the title, id and visibility, and select *Upload and add*. Both upload routes use the same
+   `MAX_UPLOAD_BYTES` limit (500 MB by default) and proposal quotas. The gateway checks the files
+   in quarantine. A clean upload goes straight to approval with trusted rendering off. The dictionary
+   stays hidden until indexing succeeds.
+   - Warnings pause approval. Review them and choose *Add anyway* or *Discard the files*. If you
+     leave, the pending proposal waits under *Admin → Proposals*.
+   - If the upload is interrupted, the gateway keeps the received bytes for 24 hours. Choose the
+     same files under *Propose → Continue the upload*, then approve under *Admin → Proposals*.
+     Held and interrupted proposals count towards the quotas until approval, removal or cleanup.
+   - If you leave after sending the approval request, it can still finish. Check *Admin → Dictionaries*
+     for the result or *Admin → Proposals* for a pending upload.
+3. **rsync** (admin, any size): copy a dictionary into its own folder, then let the gateway find it:
 
    ```bash
    rsync -avP ./Oxford/ vps:/opt/pxdict/data/dictionaries/oxford/   # e.g. Oxford.mdx + Oxford.mdd
@@ -217,7 +229,7 @@ Three ways, all ending in the same catalogue:
    Then *Admin → Dictionaries → Rescan the dictionary folder*, and index the new entry from the same
    screen. New dictionaries found this way are visible to everyone (`BUILTIN_DICT_VISIBILITY=global`)
    or to no one until published (`hidden`).
-3. **Off-box indexing** for dictionaries too large to index on the VPS (below).
+4. **Off-box indexing** for dictionaries too large to index on the VPS (below).
 
 Keep one dictionary per folder: wuDict names its index folder after the file, and the gateway keys
 dictionaries on the index's `uuid` ([wudict-notes Q6](wudict-notes.md#q6-dictionary-ids)).

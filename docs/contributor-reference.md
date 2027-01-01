@@ -43,6 +43,7 @@ Compared to the original design, PXDict adds:
 - **Per-user data:** search history, choice of dictionaries from the approved set, favorites, settings.
 - **Dictionary proposals:** a user uploads dictionary files → they sit in a quarantine area → an admin
   reviews and approves them (system-wide, or private to the proposer) or rejects them.
+  Admins can upload and approve a dictionary in one step under *Admin → Dictionaries*, with a pause for warnings.
 - **Storage administration:** admins see disk usage and can delete original dictionary files, indexes,
   rejected proposals and orphaned files to save space.
 

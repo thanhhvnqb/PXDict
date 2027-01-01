@@ -1,7 +1,26 @@
 // Sends a proposal's files in chunks (ADR 0008). Each chunk is written at the offset the gateway
 // reports, so a dropped connection, a reload or another device resumes where the stored bytes end; a
 // failed chunk is retried a few times with a growing pause before the user is asked to try again.
-import { ApiError, getProposal, isNetworkError, uploadChunk, type Proposal } from "../api/app";
+import { ApiError, getProposal, isNetworkError, uploadChunk, type Proposal, type UploadLimits } from "../api/app";
+
+export function checkFiles(
+  files: readonly File[],
+  limits: UploadLimits | null,
+): { total: number; refused: string[]; tooLarge: boolean } {
+  const total = files.reduce((sum, file) => sum + file.size, 0);
+  if (!limits) return { total, refused: [], tooLarge: false };
+  const extensions = limits.extensions.map((ext) => ext.toLowerCase());
+  const refused = files.filter((file) => !extensions.some((ext) => file.name.toLowerCase().endsWith(ext))).map((file) => file.name);
+  return { total, refused, tooLarge: total > limits.maxUploadBytes };
+}
+
+// Main extensions follow gateway/src/proposals/formats.ts. They only affect the title suggestion.
+export function titleFromFiles(files: readonly { name: string }[]): string {
+  const main = /\.(dsl\.dz|mdx|dsl|ifo|slob|bgl|zim)$/i;
+  const file = files.find(({ name }) => main.test(name));
+  if (file) return file.name.replace(main, "");
+  return files.find(({ name }) => /\.zip$/i.test(name))?.name.replace(/\.zip$/i, "") ?? "";
+}
 
 export interface UploadProgress {
   /** Bytes the server has stored, over every file. */

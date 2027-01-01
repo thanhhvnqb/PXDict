@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   or the daily wuDict update of the newest release moves `latest` (ADR 0011).
 
 ### Added
+- Admins can upload and add a dictionary in one step under *Admin → Dictionaries*, with a pause
+  for warnings. The *Dictionaries* page now links to the appropriate upload form for each role.
 - `scripts/dev-deploy.sh`: deploys a `main` commit's `sha-<sha12>` image, pinned by digest, to the
   dev stack and runs the dev check; iterfex runs it after a merge (operations.md, Automatic dev deploy).
 - Disposable real-stack browser tests for sign-in, dictionary lookup and password rejection in desktop and mobile Chromium.

@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import { getMyDicts, markDictsSeen, saveMyDicts, type MyDict } from "../api/app";
 import { t } from "../i18n";
 import { errorMessage } from "../lib/errors";
+import { navigate } from "../lib/router";
 import { Notice } from "./Field";
 
 /** Moves item `from` to index `to`. */
@@ -16,7 +17,7 @@ export function move<T>(list: readonly T[], from: number, to: number): T[] {
   return out;
 }
 
-export function Dictionaries({ onSeen }: { onSeen: () => void }) {
+export function Dictionaries({ onSeen, uploadPath }: { onSeen: () => void; uploadPath: string }) {
   const [dicts, setDicts] = useState<MyDict[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dragging, setDragging] = useState<number | null>(null);
@@ -52,10 +53,22 @@ export function Dictionaries({ onSeen }: { onSeen: () => void }) {
     });
   };
 
+  const heading = (
+    <div class="row dict-heading">
+      <h2>{t("dicts.title")}</h2>
+      <a class="btn btn-secondary" href={uploadPath} onClick={(e) => {
+        e.preventDefault();
+        navigate(uploadPath);
+      }}>
+        {t("dicts.upload")}
+      </a>
+    </div>
+  );
+
   if (!dicts) {
     return (
       <main>
-        <h2>{t("dicts.title")}</h2>
+        {heading}
         {error ? <Notice kind="error">{error}</Notice> : <p class="muted">{t("status.loading")}</p>}
       </main>
     );
@@ -63,7 +76,7 @@ export function Dictionaries({ onSeen }: { onSeen: () => void }) {
 
   return (
     <main>
-      <h2>{t("dicts.title")}</h2>
+      {heading}
       <p class="muted small">{t("dicts.hint")}</p>
       {error && <Notice kind="error">{error}</Notice>}
       {dicts.length === 0 && <p class="empty">{t("dicts.empty")}</p>}

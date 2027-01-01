@@ -13,7 +13,8 @@ import {
 } from "../api/app";
 import { getLocale, t, type MessageKey } from "../i18n";
 import { errorMessage } from "../lib/errors";
-import { formatBytes, matchFiles, uploadFiles, type UploadProgress } from "../lib/upload";
+import { checkFiles, formatBytes, matchFiles, uploadFiles, type UploadProgress } from "../lib/upload";
+import { DictFiles, ProgressLine } from "./DictFiles";
 import { Field, Notice } from "./Field";
 
 const statusKey: Record<Proposal["status"], MessageKey> = {
@@ -23,20 +24,6 @@ const statusKey: Record<Proposal["status"], MessageKey> = {
   rejected: "proposals.status.rejected",
   withdrawn: "proposals.status.withdrawn",
 };
-
-const lowerExt = (name: string, exts: readonly string[]) => exts.some((e) => name.toLowerCase().endsWith(e));
-
-function ProgressLine({ p }: { p: UploadProgress | "checking" | null }) {
-  if (!p) return null;
-  if (p === "checking") return <p role="status">{t("proposals.checking")}</p>;
-  const locale = getLocale();
-  return (
-    <p role="status">
-      <progress max={p.total} value={p.sent} />{" "}
-      {t("proposals.uploading", { file: p.file || "…", sent: formatBytes(p.sent, locale), total: formatBytes(p.total, locale) })}
-    </p>
-  );
-}
 
 export function Proposals({ onSeen }: { onSeen: () => void }) {
   const [limits, setLimits] = useState<UploadLimits | null>(null);
@@ -71,9 +58,7 @@ export function Proposals({ onSeen }: { onSeen: () => void }) {
   }, [reload, onSeen]);
 
   const locale = getLocale();
-  const total = files.reduce((n, f) => n + f.size, 0);
-  const refused = limits ? files.filter((f) => !lowerExt(f.name, limits.extensions)).map((f) => f.name) : [];
-  const tooLarge = limits !== null && total > limits.maxUploadBytes;
+  const { total, refused, tooLarge } = checkFiles(files, limits);
 
   /** Uploads the rest of `p` from `picked`, then submits it. */
   const send = async (p: Proposal, picked: File[]) => {
@@ -159,26 +144,7 @@ export function Proposals({ onSeen }: { onSeen: () => void }) {
         </label>
         <Field label={t("proposals.sourceUrl")} name="sourceUrl" value={sourceUrl} onInput={setSourceUrl} inputMode="text" />
         <Field label={t("proposals.license")} name="license" value={license} onInput={setLicense} />
-        <label class="field" for="f-files">
-          <span>{t("proposals.files")}</span>
-          <input
-            id="f-files"
-            type="file"
-            multiple
-            accept={limits?.extensions.join(",")}
-            onChange={(e) => {
-              setFiles([...(e.currentTarget.files ?? [])]);
-            }}
-          />
-          {limits && <small class="hint">{t("proposals.filesHint", { size: formatBytes(limits.maxUploadBytes, locale) })}</small>}
-        </label>
-        {files.length > 0 && (
-          <p class="small muted">
-            {files.map((f) => f.name).join(", ")} · {formatBytes(total, locale)}
-          </p>
-        )}
-        {refused.length > 0 && <Notice kind="error">{t("proposals.badType", { names: refused.join(", ") })}</Notice>}
-        {tooLarge && <Notice kind="error">{t("proposals.tooLarge", { size: formatBytes(limits.maxUploadBytes, locale) })}</Notice>}
+        <DictFiles limits={limits} files={files} onFiles={setFiles} />
         <ProgressLine p={progress} />
         <button type="submit" class="btn" disabled={busy || !limits || !files.length || !title.trim() || refused.length > 0 || tooLarge}>
           {t("proposals.submit")}

@@ -648,7 +648,7 @@ export class ProposalService {
           reviewNote: req.note || null,
           reviewedBy: adminId,
           reviewedAt: now,
-          decisionSeen: false,
+          decisionSeen: p.userId === adminId,
           updatedAt: now,
         })
         .where(eq(proposals.id, id))

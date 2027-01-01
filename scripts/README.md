@@ -42,9 +42,12 @@ An offline launch requires the override or the cached executable.
    PLAYWRIGHT_JUNIT_OUTPUT_NAME=build/e2e-mobile.xml npx playwright test --project=mobile
    ```
 
-4. Inspect both XML files. Each must show two passing cases, “Signed-in lookup shows the hello
-   article” and “Wrong password keeps the sign-in form visible”. Check for a screenshot of each
-   case under each of `test-results/desktop` and `test-results/mobile`.
+4. Inspect both XML files. In each report, verify that every case in `e2e/smoke.spec.ts` and
+   `e2e/admin-upload.spec.ts` passed. The smoke cases cover the hello article and a wrong
+   password. The upload cases cover opening the form, refusing an unsupported file, suggesting
+   a title and id, reviewing and discarding a warned upload, detecting a duplicate id and using
+   the Vietnamese interface. Check for a screenshot of each case under both
+   `test-results/desktop` and `test-results/mobile`.
 5. Stop the foreground launcher with Ctrl-C. Verify the recorded directory disappeared,
    its child processes exited, the dev-data checksums or absence match, and
    `git status --porcelain` is empty.

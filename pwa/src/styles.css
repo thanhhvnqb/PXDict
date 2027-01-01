@@ -165,6 +165,10 @@ a {
   cursor: pointer;
 }
 
+a.btn {
+  text-decoration: none;
+}
+
 .btn:disabled {
   opacity: 0.6;
   cursor: default;
@@ -727,6 +731,39 @@ table.files td {
   margin: 0;
   padding-left: 1.25rem;
   color: var(--danger);
+}
+
+.dict-heading {
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+}
+
+.dict-heading h2,
+.admin-upload :is(h3, h4, p) {
+  margin: 0;
+}
+
+.admin-upload {
+  margin: 1rem 0 1.25rem;
+  padding: 1rem;
+}
+
+.admin-upload .field,
+.admin-upload input,
+.admin-upload select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-upload .warnings li + li {
+  margin-top: 0.5rem;
+}
+
+.upload-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 0.75rem;
 }
 
 .review-actions {

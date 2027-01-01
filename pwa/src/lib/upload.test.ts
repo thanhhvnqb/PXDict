@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type Proposal } from "../api/app";
-import { formatBytes, matchFiles, suggestDictId, uploadFiles, type UploadDeps } from "./upload";
+import { checkFiles, titleFromFiles, formatBytes, matchFiles, suggestDictId, uploadFiles, type UploadDeps } from "./upload";
 
 const proposal = (sizes: number[], received: number[] = sizes.map(() => 0)): Proposal => ({
   id: "p1",
@@ -42,6 +42,30 @@ function server(sizes: number[], failures: Error[] = []) {
 }
 
 const blob = (n: number) => new Blob([new Uint8Array(n)]);
+
+describe("file selection", () => {
+  const limits = { extensions: [".MDX", ".dsl.dz"], maxUploadBytes: 2, chunkBytes: 2, maxFiles: 50, maxPendingProposals: 3 };
+
+  it("checks the combined size and reports every refused name in order", () => {
+    const empty = { total: 0, refused: [], tooLarge: false };
+    expect(checkFiles([], limits)).toEqual(empty);
+    expect(checkFiles([new File([], "empty.mdx")], limits)).toEqual(empty);
+    const files = ["a.Mdx", "X.exe", "a.DSL.DZ", "Y.js", "X.exe"].map((name) => new File(["x"], name));
+    expect(checkFiles(files, null)).toEqual({ ...empty, total: 5 });
+    expect(checkFiles(files, limits)).toEqual({ total: 5, refused: ["X.exe", "Y.js", "X.exe"], tooLarge: true });
+    expect(checkFiles(files.slice(0, 2), limits).tooLarge).toBe(false);
+  });
+
+  it.each([
+    [["a.zip", "WordNet 3.1.MDX", "other.ifo"], "WordNet 3.1"],
+    [["a.mdd", "My Book.DSL.DZ"], "My Book"],
+    [["Book.ZIP"], "Book"],
+    [["a.mdd", "x.js"], ""],
+    [[], ""],
+  ] as const)("suggests a title from %j", (names, title) => {
+    expect(titleFromFiles(names.map((name) => ({ name })))).toBe(title);
+  });
+});
 
 describe("uploadFiles", () => {
   it("sends every file in chunks and reports progress", async () => {

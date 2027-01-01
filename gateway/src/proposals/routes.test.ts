@@ -73,6 +73,23 @@ describe("dictionary proposals", () => {
   const admin = () => h.signedIn({ email: "admin@example.com", role: "admin" });
 
   describe("proposer", () => {
+    it("marks an admin's own approval as seen", async () => {
+      const { client } = await admin();
+      const { id } = await propose(client, [{ name: "pxtest.mdx", data: mdx }]);
+      const res = await client.post(`/app-api/admin/proposals/${id}/approve`, { dictId: "px-test", scope: "global" });
+      expect(res.status).toBe(202);
+      await h.app.services.publisher.publish("px-test");
+      expect((await json<Me>(await client.request("/app-api/me"))).proposalUpdates).toEqual([]);
+    });
+
+    it("forbids a regular user from approving their own pending proposal", async () => {
+      const { client } = await h.signedIn({ email: "u@example.com" });
+      const { id } = await propose(client, [{ name: "pxtest.mdx", data: mdx }]);
+      const res = await client.post(`/app-api/admin/proposals/${id}/approve`, { dictId: "px-test", scope: "global" });
+      expect(res.status).toBe(403);
+      expect((await json<Proposal>(await client.request(`/app-api/proposals/${id}`))).status).toBe("pending");
+    });
+
     it("uploads in chunks, checks the files on submit and quarantines them", async () => {
       const { client } = await h.signedIn({ email: "u@example.com" });
       const { res, id } = await propose(client, [

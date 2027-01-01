@@ -202,10 +202,10 @@ export function App() {
   else if (loc.path === "/account") page = me ? <Account me={me} onChanged={loadMe} onSignOut={doSignOut} onSettings={onSettings} /> : offline;
   else if (loc.path === "/history") page = me ? <History enabled={me.settings.historyEnabled} /> : offline;
   else if (loc.path === "/favorites") page = me ? <Favorites /> : offline;
-  else if (loc.path === "/dictionaries") page = me ? <Dictionaries onSeen={onDictsSeen} /> : offline;
+  else if (loc.path === "/dictionaries") page = me ? <Dictionaries onSeen={onDictsSeen} uploadPath={me.user.role === "admin" ? "/admin/dicts?upload=1" : "/proposals"} /> : offline;
   else if (loc.path === "/proposals") page = me ? <Proposals onSeen={onProposalsSeen} /> : offline;
   else if ((loc.path === "/admin" || loc.path === "/admin/proposals") && me?.user.role === "admin") page = <AdminProposals />;
-  else if (loc.path === "/admin/dicts" && me?.user.role === "admin") page = <AdminDicts />;
+  else if (loc.path === "/admin/dicts" && me?.user.role === "admin") page = <AdminDicts uploadOpen={loc.query.get("upload") === "1"} />;
   else if (loc.path === "/admin/users" && me?.user.role === "admin") page = <AdminUsers selfId={me.user.id} />;
   else if (loc.path === "/admin/storage" && me?.user.role === "admin") page = <AdminStorage />;
   else if (loc.path === "/admin/audit" && me?.user.role === "admin") page = <AdminAudit />;
