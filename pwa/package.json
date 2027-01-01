@@ -12,9 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@better-auth/passkey": "1.7.31",
+    "@better-auth/passkey": "1.7.32",
     "@pxdict/shared": "*",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "preact": "^11.3.0",
     "uqr": "^0.1.3",
     "workbox-cacheable-response": "^7.4.1",
