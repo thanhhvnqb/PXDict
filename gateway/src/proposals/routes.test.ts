@@ -457,8 +457,8 @@ describe("default upload limit", () => {
     const tooLarge = await declared(client, files);
     expect(tooLarge.status).toBe(413);
     expect(await tooLarge.text()).toContain("too_large");
-    files[1].size = 1_000_000_000;
-    expect((await declared(client, files)).status).toBe(201);
+    const exactFiles = files.map((file, index) => index === 1 ? { ...file, size: 1_000_000_000 } : file);
+    expect((await declared(client, exactFiles)).status).toBe(201);
   });
 
   it("writes a chunk after the 2 GiB offset without truncating it", async () => {
