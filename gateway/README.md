@@ -35,9 +35,9 @@ Typecheck and lint run from the repository root (`npm run typecheck`, `npm run l
 | `AUTH_<PROVIDER>_CLIENT_ID`, `AUTH_<PROVIDER>_CLIENT_SECRET` | — | Social sign-in for `GOOGLE`, `GITHUB`, `MICROSOFT` (+ `AUTH_MICROSOFT_TENANT_ID`), `APPLE`, `DISCORD`, `FACEBOOK`, `GITLAB` (+ `AUTH_GITLAB_ISSUER`). Redirect URI: `${PUBLIC_URL}/app-api/auth/callback/<provider>` |
 | `AUTH_OIDC_<NAME>_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET`, `_LABEL` | — | Any OpenID Connect provider (discovery from the issuer). `<NAME>`: upper-case letters/digits; redirect URI `${PUBLIC_URL}/app-api/auth/callback/<name>` |
 | `CLIENT_IP_HEADER` | — (TCP peer) | Header with the client address set by a trusted proxy, e.g. `cf-connecting-ip` or `x-forwarded-for` (last entry). Rate limits use it |
-| `MAX_UPLOAD_BYTES` | `500MB` | Largest dictionary proposal (all its files); sizes accept `B`, `kB`/`MB`/`GB`/`TB`, `KiB`/`MiB`/`GiB`/`TiB`. A zip may unpack to at most 4× this. [ADR 0008](../docs/adr/0008-dictionary-proposals.md) |
+| `MAX_UPLOAD_BYTES` | `3GB` | Largest dictionary proposal (all its files); sizes accept `B`, `kB`/`MB`/`GB`/`TB`, `KiB`/`MiB`/`GiB`/`TiB`. A zip may unpack to at most 4× this (12 GB by default). [ADR 0008](../docs/adr/0008-dictionary-proposals.md) |
 | `MAX_PENDING_PROPOSALS_PER_USER` | `3` | Proposals a user may have uploading or waiting for review; `0` turns proposals off |
-| `MAX_PENDING_BYTES` | `5GB` | Total size of all proposals uploading or waiting for review |
+| `MAX_PENDING_BYTES` | `5GB` | Total size of proposals uploading or waiting for review; checked zips count at unpacked size, and quota is checked when a proposal is created |
 | `MIN_FREE_BYTES` | `1GB` | Proposals are refused when the volume would have less free space |
 | `HISTORY_DEFAULT_RETENTION_DAYS` | `90` | Search-history retention for users who did not choose one, `0` = forever |
 | `BUILTIN_DICT_VISIBILITY` | `global` | Who sees a dictionary found in `DICT_DIR` without a proposal (copied in by the operator): `global` (everyone) or `hidden` (nobody until an admin publishes it). [ADR 0007](../docs/adr/0007-per-user-dictionaries-and-history.md) |

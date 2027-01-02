@@ -28,7 +28,7 @@ describe("loadConfig", () => {
     expect(c.publicUrlIsDefault).toBe(true);
     expect(c.cookieSecure).toBe(false);
     expect(c.registration).toBe("closed");
-    expect(c.maxUploadBytes).toBe(500e6);
+    expect(c.maxUploadBytes).toBe(3e9);
     expect(c.maxPendingProposalsPerUser).toBe(3);
     expect(c.maxPendingBytes).toBe(5e9);
     expect(c.minFreeBytes).toBe(1e9);

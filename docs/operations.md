@@ -91,7 +91,7 @@ put Cloudflare Access in front of it ([AGENTS.md §2](../AGENTS.md#2-architectur
 **Uploads:** Cloudflare's Free plan caps a request body at 100 MB. Proposal uploads are sent in chunks of
 at most 32 MiB ([ADR 0008](adr/0008-dictionary-proposals.md)), so `MAX_UPLOAD_BYTES` is not limited by
 it. For dictionaries larger than you want to send through the browser, see
-[Adding dictionaries](#adding-dictionaries).
+[Large uploads](#large-uploads).
 
 ## Own reverse proxy
 
@@ -209,7 +209,7 @@ Four ways, all ending in the same catalogue:
    moves the files into `data/dictionaries/`, indexes them and publishes them.
 2. **Admin upload** (admin): choose *Admin → Dictionaries → Upload a dictionary*, pick the files,
    set the title, id and visibility, and select *Upload and add*. Both upload routes use the same
-   `MAX_UPLOAD_BYTES` limit (500 MB by default) and proposal quotas. The gateway checks the files
+   `MAX_UPLOAD_BYTES` limit (3 GB by default) and proposal quotas. The gateway checks the files
    in quarantine. A clean upload goes straight to approval with trusted rendering off. The dictionary
    stays hidden until indexing succeeds.
    - Warnings pause approval. Review them and choose *Add anyway* or *Discard the files*. If you
@@ -233,6 +233,31 @@ Four ways, all ending in the same catalogue:
 
 Keep one dictionary per folder: wuDict names its index folder after the file, and the gateway keys
 dictionaries on the index's `uuid` ([wudict-notes Q6](wudict-notes.md#q6-dictionary-ids)).
+
+### Large uploads
+
+The upload limit covers all files in one proposal for regular users and admins. Set
+`MAX_UPLOAD_BYTES` in `.env` and recreate the container to change it.
+
+A 3 GB zip and its unpacked files (up to 12 GB under the 4× archive rule) exist together during
+the check. With the 1 GB `MIN_FREE_BYTES` reserve, the worst case needs about 16 GB free before
+uploading. With less space, the unpack ceiling drops to what is free. Indexing needs more space
+afterwards.
+
+`MAX_PENDING_BYTES` stays 5 GB for everyone, so two 3 GB proposals cannot wait together. A checked
+zip counts at its unpacked size, can push the queue past 5 GB, and then blocks new proposals until
+an admin approves or rejects it or the proposer withdraws it.
+
+An unfinished upload is removed 24 hours after it was created, not after its last chunk. Each
+32 MiB chunk must arrive within Node's default 5-minute request limit, so plan for a steady 1 Mbit/s
+or more. On a slower link the upload stops; *Propose → Continue the upload* resumes from the stored
+bytes.
+
+Zip unpacking and hashing run in one request. A proxy such as Cloudflare may give up first and the
+page shows an error while the server continues. Prefer separate `.mdx`/`.mdd` files for large
+dictionaries. After such an error, wait a few minutes and reload *Propose*: a finished check shows
+the proposal as waiting for review, and an admin adds it under *Admin → Proposals*. A refused
+archive disappears from the list.
 
 ## Indexing off-box
 
