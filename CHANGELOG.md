@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Saved word note and Remove buttons now name their word to screen readers, and name the dictionary when the word is saved more than once.
 
 ### Changed
+- The default dictionary upload limit is 3 GB for users and admins; `MAX_UPLOAD_BYTES` still overrides it. Large uploads need more disk space ([operations.md, Large uploads](docs/operations.md#large-uploads)).
 - A merge to `main` no longer reaches production: `build-image.yml` publishes `sha-<sha12>` for the dev
   server, and only a release (`vX.Y.Z` tag, which promotes the tested `sha-<sha12>` image by digest)
   or the daily wuDict update of the newest release moves `latest` (ADR 0011).

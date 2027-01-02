@@ -90,3 +90,11 @@ leaves the checked files pending for review.
 The gateway records the approval as `proposal.approve`. When the approving admin is also the
 proposer, the gateway marks the decision seen immediately and sends no approval notice. Other
 proposers still receive the notice.
+
+## 2027-01-02 — Default upload limit of 3 GB
+
+The default `MAX_UPLOAD_BYTES` is 3,000,000,000 bytes, replacing the 500 MB default named in
+Context. One configured limit serves regular users and admins. Chunking, the 4× zip expansion
+rule and the 5 GB pending queue stay unchanged. The larger disk requirement, shared queue impact
+and possible proxy timeout during large zip checks are accepted and documented in
+[`docs/operations.md`](../operations.md#large-uploads).

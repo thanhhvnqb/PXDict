@@ -83,7 +83,7 @@ export interface Config {
   cookieSecure: boolean;
   /** REGISTRATION, default "closed": who may create an account, for every sign-in method. */
   registration: RegistrationMode;
-  /** MAX_UPLOAD_BYTES, default 500MB: largest dictionary proposal (Phase 6). */
+  /** MAX_UPLOAD_BYTES, default 3GB: largest dictionary proposal (Phase 6). */
   maxUploadBytes: number;
   /** MAX_PENDING_PROPOSALS_PER_USER, default 3 (Phase 6). */
   maxPendingProposalsPerUser: number;
@@ -119,7 +119,7 @@ export const defaults = {
   PUBLIC_URL: "http://localhost:8080",
   COOKIE_SECURE: "",
   REGISTRATION: "closed",
-  MAX_UPLOAD_BYTES: "500MB",
+  MAX_UPLOAD_BYTES: "3GB",
   MAX_PENDING_PROPOSALS_PER_USER: "3",
   MAX_PENDING_BYTES: "5GB",
   MIN_FREE_BYTES: "1GB",

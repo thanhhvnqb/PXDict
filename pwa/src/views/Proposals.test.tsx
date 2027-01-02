@@ -2,6 +2,7 @@
 // Use the File implementation that the test backend's Node Request can send.
 import { File } from "node:buffer";
 import { render } from "preact";
+import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdminProposal, Me, Proposal } from "../api/app";
 import { App } from "../App";
@@ -46,7 +47,7 @@ const proposal = (more: Partial<Proposal> = {}): Proposal => ({
   ...more,
 });
 
-const limits = { maxUploadBytes: 500e6, chunkBytes: 32 << 20, maxFiles: 50, maxPendingProposals: 3, extensions: [".mdx", ".zip"] };
+const limits = { maxUploadBytes: 3e9, chunkBytes: 32 << 20, maxFiles: 50, maxPendingProposals: 3, extensions: [".mdx", ".mdd", ".zip"] };
 
 function withMe(m: Me) {
   backend.on("GET", "/app-api/me", () => Response.json(m));
@@ -66,6 +67,31 @@ afterEach(() => {
 });
 
 describe("proposals", () => {
+  it("allows exactly 3 GB and blocks one byte more", async () => {
+    withMe(me);
+    backend.on("GET", "/app-api/proposals/limits", () => Response.json(limits));
+    backend.on("GET", "/app-api/me/proposals", () => Response.json({ proposals: [] }));
+    const el = mount("/proposals");
+    await shows("Up to 3 GB in total.");
+    const picker = el.querySelector<HTMLInputElement>("#f-files");
+    const button = el.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const title = el.querySelector<HTMLInputElement>("#f-title");
+    if (!picker || !button || !title) throw new Error("Missing proposal form control");
+    await act(() => { title.value = "Large"; title.dispatchEvent(new Event("input")); });
+    const selected = (sizes: number[]) => sizes.map((size, i) => {
+      const file = new File(["x"], i === 0 ? "a.mdx" : "a.mdd");
+      Object.defineProperty(file, "size", { value: size });
+      return file;
+    });
+    Object.defineProperty(picker, "files", { configurable: true, value: selected([2e9, 1e9]) });
+    picker.dispatchEvent(new Event("change"));
+    await vi.waitFor(() => { expect(button.disabled).toBe(false); });
+    Object.defineProperty(picker, "files", { configurable: true, value: selected([2e9, 1_000_000_001]) });
+    picker.dispatchEvent(new Event("change"));
+    await shows("These files are larger than 3 GB.");
+    expect(button.disabled).toBe(true);
+  });
+
   it("shows both file notices and disables submission until the selection is valid", async () => {
     withMe(me);
     backend.on("GET", "/app-api/proposals/limits", () => Response.json({ ...limits, maxUploadBytes: 2 }));

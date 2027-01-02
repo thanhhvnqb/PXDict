@@ -73,6 +73,18 @@ async function pick(...names: string[]) {
   await shows(names.join(", ") + " ·");
 }
 
+async function pickSized(files: { name: string; size: number }[]) {
+  const picker = field("files");
+  const selected = files.map(({ name, size }) => {
+    const file = new File(["x"], name);
+    Object.defineProperty(file, "size", { value: size });
+    return file;
+  });
+  Object.defineProperty(picker, "files", { value: selected, configurable: true });
+  picker.dispatchEvent(new Event("change"));
+  await shows(files.map((file) => file.name).join(", ") + " ·");
+}
+
 async function edit(name: string, value: string) {
   const input = field(name);
   input.value = value;
@@ -195,6 +207,19 @@ it("blocks unsupported files, excess size and a listed id before creation", asyn
   expect(button("Upload and add").disabled).toBe(true);
   await pick("existing.mdx");
   await shows(taken);
+  expect(button("Upload and add").disabled).toBe(true);
+  expect(requests(create)).toHaveLength(0);
+});
+
+it("allows 2.4 GB and blocks a selection over 3 GB", async () => {
+  backend.on("GET", create + "/limits", () => Response.json({ ...limits, maxUploadBytes: 3e9 }));
+  mount();
+  await shows("Up to 3 GB");
+  await pickSized([{ name: "a.mdx", size: 2_000_000_000 }, { name: "a.mdd", size: 400_000_000 }]);
+  await shows("2.4 GB");
+  expect(button("Upload and add").disabled).toBe(false);
+  await pickSized([{ name: "a.mdx", size: 2_000_000_000 }, { name: "a.mdd", size: 1_000_000_001 }]);
+  await shows("These files are larger than 3 GB.");
   expect(button("Upload and add").disabled).toBe(true);
   expect(requests(create)).toHaveLength(0);
 });

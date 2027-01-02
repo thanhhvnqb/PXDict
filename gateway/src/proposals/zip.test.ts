@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { makeZip, type ZipEntrySpec } from "../test/zip";
 import { defaultZipLimits, stripCommonFolder, unpackZip, ZipRejectedError } from "./zip";
 
+it("allows at most 4× the configured upload size when unpacking", () => {
+  expect(defaultZipLimits(3e9).maxTotalBytes).toBe(12_000_000_000);
+});
+
 describe("stripCommonFolder", () => {
   it.each([
     [["Oxford/a.mdx", "Oxford/img/b.png"], ["a.mdx", "img/b.png"]],

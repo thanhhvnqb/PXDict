@@ -4,7 +4,7 @@ import path from "node:path";
 import type { AdminDict, AdminProposal, ChunkResponse, Me, MyDictList, Proposal, ProposalList } from "@pxdict/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { auditLog, dictionaries, proposals as proposalsTable } from "../db/schema";
+import { auditLog, dictionaries, proposalFiles, proposals as proposalsTable } from "../db/schema";
 import { harness, ndjsonLines, type TestClient } from "../test/harness";
 import { makeMdx, makeZip } from "../test/zip";
 
@@ -181,6 +181,21 @@ describe("dictionary proposals", () => {
       const low = await create(c, [{ name: "a.mdx", data: "x" }]);
       expect(low.status).toBe(507);
       expect(await low.text()).toContain("low_disk");
+    });
+
+    it("counts an unpacked zip against the pending quota", async () => {
+      const a = (await h.signedIn({ email: "zip-quota-a@example.com" })).client;
+      const b = (await h.signedIn({ email: "zip-quota-b@example.com" })).client;
+      const zip = makeZip([
+        { name: "a.mdx", data: makeMdx({ GeneratedByEngineVersion: "2", Encrypted: "2", Encoding: "UTF-8", Title: "Quota" }, 1) },
+        ...[1, 2, 3].map((n) => ({ name: `style${String(n)}.css`, data: "x".repeat(1_000_000), deflate: true })),
+      ]);
+      const submitted = await propose(a, [{ name: "large.zip", data: zip }]);
+      expect(submitted.res.status).toBe(200);
+      expect((await json<Proposal>(submitted.res)).status).toBe("pending");
+      expect((await create(b, [{ name: "b.mdx", data: "x" }])).status).toBe(507);
+      expect((await a.request(`/app-api/proposals/${submitted.id}`, { method: "DELETE" })).status).toBe(204);
+      expect((await create(b, [{ name: "b.mdx", data: "x" }])).status).toBe(201);
     });
 
     it("unpacks a zip on submit", async () => {
@@ -417,5 +432,67 @@ describe("dictionary proposals", () => {
       expect(body.dicts.find((d) => d.id === "manual")).toMatchObject({ source: "builtin", visibility: "global", indexed: false });
       expect(h.db.select().from(auditLog).where(eq(auditLog.action, "dict.rescan")).all()).toHaveLength(1);
     });
+  });
+});
+
+describe("default upload limit", () => {
+  let dataDir: string;
+  let h: H;
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "pxdict-default-limit-"));
+    h = harness({ dataDir });
+  });
+  afterEach(() => {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const declared = (c: TestClient, files: { name: string; size: number }[]) => c.post("/app-api/proposals", {
+    title: "Large dictionary", files,
+  });
+
+  it.each(["user", "admin"] as const)("applies to %s and counts all files", async (role) => {
+    const { client } = await h.signedIn({ email: `${role}@example.com`, role });
+    expect(await json<{ maxUploadBytes: number }>(await client.request("/app-api/proposals/limits"))).toMatchObject({ maxUploadBytes: 3_000_000_000 });
+    const files = [{ name: "a.mdx", size: 2_000_000_000 }, { name: "a.mdd", size: 1_000_000_001 }];
+    const tooLarge = await declared(client, files);
+    expect(tooLarge.status).toBe(413);
+    expect(await tooLarge.text()).toContain("too_large");
+    const exactFiles = files.map((file, index) => index === 1 ? { ...file, size: 1_000_000_000 } : file);
+    expect((await declared(client, exactFiles)).status).toBe(201);
+  });
+
+  it("writes a chunk after the 2 GiB offset without truncating it", async () => {
+    const { client } = await h.signedIn({ email: "offset@example.com" });
+    const created = await declared(client, [{ name: "a.mdx", size: 3_000_000_000 }]);
+    const { id } = await json<Proposal>(created);
+    const uploadDir = path.join(dataDir, "tmp", "proposals", id, "upload");
+    fs.mkdirSync(uploadDir, { recursive: true });
+    const filePath = path.join(uploadDir, "a.mdx");
+    const fd = fs.openSync(filePath, "w");
+    fs.ftruncateSync(fd, 2_999_999_999);
+    fs.closeSync(fd);
+    h.db.update(proposalFiles).set({ received: 2_999_999_999 }).where(eq(proposalFiles.proposalId, id)).run();
+    const result = await put(client, id, 0, 2_999_999_999, "x");
+    expect(await json<ChunkResponse>(result)).toEqual({ received: 3_000_000_000, complete: true });
+    expect(fs.statSync(filePath).size).toBe(3_000_000_000);
+  });
+
+  it("keeps the 5 GB pending quota for two 3 GB proposals", async () => {
+    const a = (await h.signedIn({ email: "queue-a@example.com" })).client;
+    const b = (await h.signedIn({ email: "queue-b@example.com" })).client;
+    expect((await declared(a, [{ name: "a.mdx", size: 3_000_000_000 }])).status).toBe(201);
+    const blocked = await declared(b, [{ name: "b.mdx", size: 3_000_000_000 }]);
+    expect(blocked.status).toBe(507);
+    expect(await blocked.text()).toContain("review_queue_full");
+  });
+
+  it.each([["2GB", 2_000_000_000], ["4GB", 4_000_000_000]])("uses MAX_UPLOAD_BYTES=%s", async (override, max) => {
+    const configured = harness({ dataDir, env: { MAX_UPLOAD_BYTES: override } });
+    const { client } = await configured.signedIn({ email: `${override}@example.com` });
+    expect((await json<{ maxUploadBytes: number }>(await client.request("/app-api/proposals/limits"))).maxUploadBytes).toBe(max);
+    expect((await declared(client, [{ name: "a.mdx", size: max }])).status).toBe(201);
+    const tooLarge = await declared(client, [{ name: "b.mdx", size: max + 1 }]);
+    expect(tooLarge.status).toBe(413);
+    expect(await tooLarge.text()).toContain("too_large");
   });
 });

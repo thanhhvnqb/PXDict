@@ -123,6 +123,7 @@ describe("helpers", () => {
     [999, "999 B"],
     [1500, "1.5 kB"],
     [500e6, "500 MB"],
+    [3e9, "3 GB"],
   ])("formatBytes(%d) = %j", (n, s) => {
     expect(formatBytes(n, "en")).toBe(s);
   });
